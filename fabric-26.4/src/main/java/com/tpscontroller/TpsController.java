@@ -27,7 +27,7 @@ import java.util.Properties;
  * TPS Controller: команда /tps позволяет задать скорость тиков сервера.
  *
  * /tps            — показать текущий TPS
- * /tps set <tps>  — установить TPS (1..10000), сохраняется между перезапусками
+ * /tps set <tps>  — установить TPS (1..20), сохраняется между перезапусками
  * /tps reset      — вернуть стандартные 20 TPS
  */
 public class TpsController implements ModInitializer {
@@ -36,7 +36,7 @@ public class TpsController implements ModInitializer {
 
     public static final float DEFAULT_TPS = 20.0f;
     public static final float MIN_TPS = 1.0f;
-    public static final float MAX_TPS = 10000.0f;
+    public static final float MAX_TPS = 20.0f;
 
     private static final Path CONFIG = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID + ".properties");
 

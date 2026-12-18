@@ -18,13 +18,13 @@ import java.util.Map;
  * TPS Controller для Paper.
  *
  * /tps            — показать текущий TPS
- * /tps set <tps>  — установить TPS (1..10000), сохраняется в config.yml
+ * /tps set <tps>  — установить TPS (1..20), сохраняется в config.yml
  * /tps reset      — вернуть стандартные 20 TPS
  */
 public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor {
     private static final float DEFAULT_TPS = 20.0f;
     private static final float MIN_TPS = 1.0f;
-    private static final float MAX_TPS = 10000.0f;
+    private static final float MAX_TPS = 20.0f;
 
     @Override
     public void onEnable() {
@@ -136,7 +136,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
                 }
             }
         } else if (args.length == 2 && args[0].equalsIgnoreCase("set")) {
-            for (String option : List.of("10", "20", "40", "60", "100")) {
+            for (String option : List.of("1", "5", "10", "15", "20")) {
                 if (option.startsWith(args[1])) {
                     result.add(option);
                 }
