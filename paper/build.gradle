@@ -1,0 +1,34 @@
+plugins {
+    id 'java'
+}
+
+base {
+    archivesName = 'tpscontroller-paper'
+}
+
+repositories {
+    maven { name = 'PaperMC'; url = 'https://repo.papermc.io/repository/maven-public/' }
+    mavenCentral()
+}
+
+dependencies {
+    // Самая старая версия Paper, где есть ServerTickManager API (1.20.4).
+    // Плагин работает на всех более новых: 1.20.4 – 1.21.x и 26.x.
+    compileOnly 'io.papermc.paper:paper-api:1.20.4-R0.1-SNAPSHOT'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 17
+    it.options.encoding = 'UTF-8'
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("plugin.yml") {
+        expand "version": project.version
+    }
+}

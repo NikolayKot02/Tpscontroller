@@ -1,0 +1,15 @@
+name: TpsController
+version: '${version}'
+main: com.tpscontroller.paper.TpsControllerPlugin
+api-version: '1.20'
+description: Команда /tps для установки скорости тиков (TPS) сервера.
+authors: [NikolayKot02]
+commands:
+  tps:
+    description: Показать или изменить TPS сервера
+    usage: /tps [set <tps>|reset]
+    permission: tpscontroller.use
+permissions:
+  tpscontroller.use:
+    description: Доступ к команде /tps
+    default: op

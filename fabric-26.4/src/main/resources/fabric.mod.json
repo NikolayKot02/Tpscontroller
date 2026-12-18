@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "tpscontroller",
+  "version": "${version}",
+  "name": "TPS Controller",
+  "description": "Команда /tps для установки скорости тиков (TPS) сервера.",
+  "authors": ["NikolayKot02"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.tpscontroller.TpsController"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.0",
+    "minecraft": "~26.4",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
