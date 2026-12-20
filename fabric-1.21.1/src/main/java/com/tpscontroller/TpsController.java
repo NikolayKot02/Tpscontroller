@@ -167,6 +167,47 @@ public class TpsController implements ModInitializer {
         return 1;
     }
 
+    // ---------------------------------------------------------------- API for the settings screen
+
+    public static float targetTps() {
+        return targetTps;
+    }
+
+    public static boolean slowMode() {
+        return mode == Mode.SLOW;
+    }
+
+    public static String language() {
+        return LANG.current();
+    }
+
+    public static java.util.List<String> languages() {
+        java.util.List<String> list = new java.util.ArrayList<>();
+        LANG.availableList().forEach(list::add);
+        return list;
+    }
+
+    /** Translated text for the settings screen, without colors. */
+    public static String text(String key, Object... placeholders) {
+        return LANG.plain(key, placeholders);
+    }
+
+    /**
+     * Saves new settings to the config and applies them to the running server, if any
+     * (in singleplayer: the integrated server).
+     */
+    public static void update(float tps, boolean slow, String language, MinecraftServer server) {
+        targetTps = Math.max(MIN_TPS, Math.min(MAX_TPS, tps));
+        mode = slow ? Mode.SLOW : Mode.LAG;
+        if (!LANG.load(language)) {
+            LANG.load(Lang.DEFAULT);
+        }
+        saveConfig();
+        if (server != null) {
+            server.execute(() -> apply(server));
+        }
+    }
+
     /** In lag mode the game speed stays at 20 and the server itself is slow; in slow mode it is the other way round. */
     private static void apply(MinecraftServer server) {
         server.getTickManager().setTickRate(mode == Mode.SLOW ? targetTps : DEFAULT_TPS);

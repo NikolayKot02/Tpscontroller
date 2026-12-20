@@ -4,16 +4,31 @@
   "version": "${version}",
   "name": "TPS Controller",
   "description": "The /tps command sets the server TPS: real lag like an overloaded server, or smooth slow motion.",
-  "authors": ["NikolayKot02"],
+  "authors": [
+    "NikolayKot02"
+  ],
+  "contact": {
+    "sources": "https://github.com/NikolayKot02/Tpscontroller",
+    "issues": "https://github.com/NikolayKot02/Tpscontroller/issues"
+  },
   "license": "MIT",
+  "icon": "assets/tpscontroller/icon.png",
   "environment": "*",
   "entrypoints": {
-    "main": ["com.tpscontroller.TpsController"]
+    "main": [
+      "com.tpscontroller.TpsController"
+    ],
+    "modmenu": [
+      "com.tpscontroller.client.ModMenuIntegration"
+    ]
   },
   "depends": {
     "fabricloader": ">=0.16.0",
     "minecraft": "~1.21.1",
     "java": ">=21",
     "fabric-api": "*"
+  },
+  "suggests": {
+    "modmenu": "*"
   }
 }

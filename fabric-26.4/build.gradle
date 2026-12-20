@@ -7,10 +7,28 @@ base {
     archivesName = "tpscontroller-fabric-${project.minecraft_version}"
 }
 
+loom {
+    // Client-only code (the Mod Menu settings screen) lives in src/client
+    splitEnvironmentSourceSets()
+    mods {
+        tpscontroller {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+repositories {
+    maven { name = 'TerraformersMC'; url = 'https://maven.terraformersmc.com/releases/' }
+}
+
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    // Mod Menu is optional: compile against it, add it to the dev client only
+    compileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
+    localRuntime "com.terraformersmc:modmenu:${project.modmenu_version}"
 }
 
 processResources {
