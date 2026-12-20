@@ -1,0 +1,14 @@
+# TPS Controller configuration
+# You can edit this file and run /tps reload, or use the /tps commands.
+
+# Message language: a file name from the lang folder
+# (en, ru, or your own: copy lang/en.yml to lang/de.yml, translate it and set "de")
+language: en
+
+# Target TPS, from 1 to 20
+tps: 20.0
+
+# Mode:
+#   lag  - the server stutters like an overloaded one (rubber-banding, teleporting mobs)
+#   slow - the game runs smoothly but slower, like slow motion
+mode: lag

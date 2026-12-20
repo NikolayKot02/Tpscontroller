@@ -1,0 +1,372 @@
+package com.tpscontroller.paper;
+
+import com.destroystokyo.paper.event.server.ServerTickEndEvent;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.command.TabExecutor;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.File;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeSet;
+
+/**
+ * TPS Controller for Paper.
+ *
+ * /tps                  - show TPS and mode
+ * /tps set <tps>        - set TPS (1..20)
+ * /tps reset            - back to the default 20 TPS
+ * /tps mode lag|slow    - lag (like an overloaded server) or smooth slow motion
+ * /tps lang <language>  - change the message language
+ * /tps reload           - reload config.yml and language files
+ *
+ * Settings: plugins/TpsController/config.yml, languages: plugins/TpsController/lang/
+ */
+public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor, Listener {
+    private static final float DEFAULT_TPS = 20.0f;
+    private static final float MIN_TPS = 1.0f;
+    private static final float MAX_TPS = 20.0f;
+    private static final String DEFAULT_LANGUAGE = "en";
+    private static final String[] BUILTIN_LANGUAGES = {"en", "ru"};
+
+    private volatile float targetTps = DEFAULT_TPS;
+    private volatile Mode mode = Mode.LAG;
+    private Map<String, String> messages = new HashMap<>();
+    private String language = DEFAULT_LANGUAGE;
+
+    private final long[] tickEnds = new long[100];
+    private int tickCount;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        for (String code : BUILTIN_LANGUAGES) {
+            if (!new File(getDataFolder(), "lang/" + code + ".yml").exists()) {
+                saveResource("lang/" + code + ".yml", false);
+            }
+        }
+        loadSettings();
+
+        if (!isSupported()) {
+            getLogger().severe(plain("log-unsupported", "version", Bukkit.getMinecraftVersion()));
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        PluginCommand command = getCommand("tps");
+        if (command != null) {
+            command.setExecutor(this);
+            command.setTabCompleter(this);
+            // Paper has a built-in /tps (display only). Replace it with ours,
+            // otherwise our command is only available as /tpscontroller:tps.
+            // Done after the server has fully started.
+            Bukkit.getScheduler().runTask(this, () -> overrideBuiltinTps(command));
+        }
+
+        getServer().getPluginManager().registerEvents(this, this);
+
+        Bukkit.getScheduler().runTask(this, () -> {
+            apply();
+            if (targetTps != DEFAULT_TPS) {
+                getLogger().info(plain("log-restored", "tps", format(targetTps), "mode", modeName()));
+            }
+        });
+    }
+
+    @Override
+    public void onDisable() {
+        if (isSupported()) {
+            Bukkit.getServerTickManager().setTickRate(DEFAULT_TPS);
+        }
+    }
+
+    /** Supported versions: 26.4 and 26.4.1. */
+    private static boolean isSupported() {
+        String version = Bukkit.getMinecraftVersion();
+        return version.equals("26.4") || version.equals("26.4.1");
+    }
+
+    /**
+     * In lag mode the tick is made artificially longer while clients don't know about it:
+     * this gives real lag (rubber-banding, teleporting mobs, blocks coming back).
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onTickEnd(ServerTickEndEvent event) {
+        if (mode == Mode.LAG && targetTps < DEFAULT_TPS) {
+            double remainingMs = 1000.0 / targetTps - event.getTickDuration();
+            if (remainingMs > 0) {
+                long nanos = (long) (remainingMs * 1_000_000.0);
+                try {
+                    Thread.sleep(nanos / 1_000_000L, (int) (nanos % 1_000_000L));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+        tickEnds[tickCount % tickEnds.length] = System.nanoTime();
+        tickCount++;
+    }
+
+    /** In lag mode the game speed stays at 20 and the server itself is slow; in slow mode it is the other way round. */
+    private void apply() {
+        Bukkit.getServerTickManager().setTickRate(mode == Mode.SLOW ? targetTps : DEFAULT_TPS);
+    }
+
+    private double actualTps() {
+        int n = Math.min(tickCount, tickEnds.length);
+        if (n < 2) {
+            return DEFAULT_TPS;
+        }
+        long newest = tickEnds[(tickCount - 1) % tickEnds.length];
+        long oldest = tickEnds[(tickCount - n) % tickEnds.length];
+        return Math.min(DEFAULT_TPS, (n - 1) * 1_000_000_000.0 / (newest - oldest));
+    }
+
+    private void overrideBuiltinTps(PluginCommand command) {
+        try {
+            Map<String, Command> known = Bukkit.getCommandMap().getKnownCommands();
+            if (known.get("tps") != command) {
+                known.remove("tps");
+                known.put("tps", command);
+                Bukkit.getOnlinePlayers().forEach(Player::updateCommands);
+            }
+        } catch (Throwable t) {
+            getLogger().warning(plain("log-override-failed", "error", t));
+        }
+    }
+
+    // ---------------------------------------------------------------- settings
+
+    private void loadSettings() {
+        reloadConfig();
+        float saved = (float) getConfig().getDouble("tps", DEFAULT_TPS);
+        targetTps = Float.isNaN(saved) ? DEFAULT_TPS : Math.max(MIN_TPS, Math.min(MAX_TPS, saved));
+        mode = Mode.parse(getConfig().getString("mode"));
+        String code = getConfig().getString("language", DEFAULT_LANGUAGE);
+        if (!loadLanguage(code)) {
+            getLogger().warning("Unknown language '" + code + "', using English");
+            loadLanguage(DEFAULT_LANGUAGE);
+        }
+    }
+
+    private void save() {
+        getConfig().set("tps", (double) targetTps);
+        getConfig().set("mode", mode.id);
+        getConfig().set("language", language);
+        saveConfig();
+    }
+
+    /** Loads lang/<code>.yml; missing keys fall back to the built-in text, then to English. */
+    private boolean loadLanguage(String code) {
+        if (code == null) {
+            return false;
+        }
+        code = code.toLowerCase(Locale.ROOT).trim();
+        File file = new File(getDataFolder(), "lang/" + code + ".yml");
+        YamlConfiguration builtin = builtinLanguage(code);
+        if (!code.matches("[a-z0-9_\\-]+") || (!file.exists() && builtin == null)) {
+            return false;
+        }
+        Map<String, String> loaded = new HashMap<>();
+        putAll(builtinLanguage(DEFAULT_LANGUAGE), loaded);
+        putAll(builtin, loaded);
+        if (file.exists()) {
+            putAll(YamlConfiguration.loadConfiguration(file), loaded);
+        }
+        messages = loaded;
+        language = code;
+        return true;
+    }
+
+    private static void putAll(YamlConfiguration source, Map<String, String> into) {
+        if (source == null) {
+            return;
+        }
+        for (String key : source.getKeys(false)) {
+            String value = source.getString(key);
+            if (value != null) {
+                into.put(key, value);
+            }
+        }
+    }
+
+    private YamlConfiguration builtinLanguage(String code) {
+        try (InputStream in = getResource("lang/" + code + ".yml")) {
+            return in == null ? null : YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private List<String> availableLanguages() {
+        TreeSet<String> codes = new TreeSet<>(List.of(BUILTIN_LANGUAGES));
+        File[] files = new File(getDataFolder(), "lang").listFiles((dir, name) -> name.endsWith(".yml"));
+        if (files != null) {
+            for (File file : files) {
+                codes.add(file.getName().substring(0, file.getName().length() - 4).toLowerCase(Locale.ROOT));
+            }
+        }
+        return new ArrayList<>(codes);
+    }
+
+    /** Message by key; placeholders are given as pairs: "tps", 20, "mode", "lag". */
+    private String msg(String key, Object... placeholders) {
+        String text = messages.getOrDefault(key, key);
+        for (int i = 0; i + 1 < placeholders.length; i += 2) {
+            text = text.replace("{" + placeholders[i] + "}", String.valueOf(placeholders[i + 1]));
+        }
+        return ChatColor.translateAlternateColorCodes('&', text);
+    }
+
+    /** Same as {@link #msg} but without colors, for the server log. */
+    private String plain(String key, Object... placeholders) {
+        return ChatColor.stripColor(msg(key, placeholders));
+    }
+
+    private String modeName() {
+        return msg("mode-" + mode.id + "-name");
+    }
+
+    private String modeDescription() {
+        return msg("mode-" + mode.id + "-description");
+    }
+
+    // ---------------------------------------------------------------- commands
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length == 0) {
+            sender.sendMessage(msg("status", "target", format(targetTps),
+                    "actual", String.format(Locale.ROOT, "%.1f", actualTps()), "mode", modeName()));
+            return true;
+        }
+        switch (args[0].toLowerCase(Locale.ROOT)) {
+            case "set" -> {
+                if (args.length < 2) {
+                    sender.sendMessage(msg("usage-set", "label", label, "min", format(MIN_TPS), "max", format(MAX_TPS)));
+                    return true;
+                }
+                float tps;
+                try {
+                    tps = Float.parseFloat(args[1].replace(',', '.'));
+                } catch (NumberFormatException e) {
+                    sender.sendMessage(msg("not-a-number", "value", args[1]));
+                    return true;
+                }
+                if (Float.isNaN(tps) || tps < MIN_TPS || tps > MAX_TPS) {
+                    sender.sendMessage(msg("out-of-range", "min", format(MIN_TPS), "max", format(MAX_TPS)));
+                    return true;
+                }
+                setTps(sender, tps);
+            }
+            case "reset" -> setTps(sender, DEFAULT_TPS);
+            case "mode" -> {
+                if (args.length < 2) {
+                    sender.sendMessage(msg("mode-current", "mode", modeName(), "description", modeDescription()));
+                    sender.sendMessage(msg("mode-hint", "label", label));
+                    return true;
+                }
+                Mode newMode = switch (args[1].toLowerCase(Locale.ROOT)) {
+                    case "lag" -> Mode.LAG;
+                    case "slow" -> Mode.SLOW;
+                    default -> null;
+                };
+                if (newMode == null) {
+                    sender.sendMessage(msg("mode-unknown"));
+                    return true;
+                }
+                mode = newMode;
+                apply();
+                save();
+                sender.sendMessage(msg("mode-current", "mode", modeName(), "description", modeDescription()));
+                getLogger().info(plain("log-mode-set", "sender", sender.getName(), "mode", modeName()));
+            }
+            case "lang", "language" -> {
+                if (args.length < 2) {
+                    sender.sendMessage(msg("language-current", "language", language,
+                            "available", String.join(", ", availableLanguages())));
+                    return true;
+                }
+                if (!loadLanguage(args[1])) {
+                    sender.sendMessage(msg("language-unknown", "language", args[1],
+                            "available", String.join(", ", availableLanguages())));
+                    return true;
+                }
+                save();
+                sender.sendMessage(msg("language-changed", "language", language));
+            }
+            case "reload" -> {
+                loadSettings();
+                apply();
+                sender.sendMessage(msg("reload-done", "tps", format(targetTps), "mode", modeName(), "language", language));
+            }
+            default -> sender.sendMessage(msg("usage", "label", label));
+        }
+        return true;
+    }
+
+    private void setTps(CommandSender sender, float tps) {
+        targetTps = tps;
+        apply();
+        save();
+        sender.sendMessage(msg("tps-set", "tps", format(tps), "mode", modeName()));
+        getLogger().info(plain("log-tps-set", "sender", sender.getName(), "tps", format(tps)));
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        List<String> options = List.of();
+        if (args.length == 1) {
+            options = List.of("set", "reset", "mode", "lang", "reload");
+        } else if (args.length == 2) {
+            options = switch (args[0].toLowerCase(Locale.ROOT)) {
+                case "set" -> List.of("1", "5", "10", "15", "20");
+                case "mode" -> List.of("lag", "slow");
+                case "lang", "language" -> availableLanguages();
+                default -> List.of();
+            };
+        }
+        List<String> result = new ArrayList<>();
+        String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
+        for (String option : options) {
+            if (option.startsWith(prefix)) {
+                result.add(option);
+            }
+        }
+        return result;
+    }
+
+    private static String format(float tps) {
+        return tps == Math.floor(tps) ? String.valueOf((int) tps) : String.valueOf(tps);
+    }
+
+    private enum Mode {
+        LAG("lag"),
+        SLOW("slow");
+
+        final String id;
+
+        Mode(String id) {
+            this.id = id;
+        }
+
+        static Mode parse(String value) {
+            return value != null && "slow".equalsIgnoreCase(value.trim()) ? SLOW : LAG;
+        }
+    }
+}

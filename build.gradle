@@ -1,0 +1,18 @@
+plugins {
+    id 'fabric-loom' version '1.20.2' apply false
+    id 'net.fabricmc.fabric-loom' version '1.20.2' apply false
+}
+
+subprojects {
+    version = rootProject.mod_version
+    group = rootProject.maven_group
+}
+
+// Собрать все jar-файлы в одну папку: build/libs
+tasks.register('collectJars', Copy) {
+    dependsOn subprojects.collect { it.tasks.named('build') }
+    from(subprojects.collect { it.layout.buildDirectory.dir('libs') }) {
+        exclude '*-sources.jar'
+    }
+    into layout.buildDirectory.dir('libs')
+}
