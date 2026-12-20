@@ -19,7 +19,7 @@ The Fabric mod works on 26.3, 26.4 and 26.4.1 (one jar for all three). The Paper
 | Command | What it does | Permission | Default |
 |---|---|---|---|
 | `/tps` | Show the current server TPS | `tpscontroller.command.tps` | everyone |
-| `/tps info` | Details: target TPS, actual TPS, mode and language | `tpscontroller.command.info` | operators |
+| `/tps info` | Details: target TPS, actual TPS, mode, player delay and language | `tpscontroller.command.info` | operators |
 | `/tps set <tps>` | Set the TPS from 1 to 20 (decimals allowed, e.g. `12.5`) | `tpscontroller.command.set` | operators |
 | `/tps reset` | Back to the default 20 TPS | `tpscontroller.command.reset` | operators |
 | `/tps mode` | Show the current mode | `tpscontroller.command.mode` | operators |
@@ -52,6 +52,7 @@ The maximum is 20 TPS (normal game speed); you can't go higher. If a saved value
 ## Modes
 
 - **Lag (`lag`, default)** – the server behaves like an overloaded one. Every tick is made artificially longer while players don't know about it: rubber-banding when walking, mobs stutter and teleport, broken blocks come back, and the console prints `Can't keep up! Is the server overloaded?`.
+  Players lag too: their actions reach the server late, like a high ping, so chests open, hits land and blocks break with a delay. The delay is one tick at the target TPS: 200 ms at 5 TPS, 500 ms at 2 TPS, 1 second at 1 TPS. Turn it off with `player-lag` in the config if only the world (mobs, redstone, plants) should lag.
 - **Slow motion (`slow`)** – uses Minecraft's built-in tick rate (like `/tick rate`). The server tells players the new TPS and the game runs smoothly but slower, like slow motion, without stuttering.
 
 ## Config
@@ -67,6 +68,7 @@ Config options:
 - `language` – message language (Fabric: `auto` by default, i.e. the game language; Paper: `en` by default)
 - `tps` – target TPS, from 1 to 20
 - `mode` – `lag` or `slow`
+- `player-lag` – `true` (default) or `false`: in lag mode, also delay the players' actions (see [Modes](#modes))
 
 On Fabric, the old `config/tpscontroller.properties` from versions before 1.5.0 is migrated automatically, and the old language values `en` and `ru` become `auto`.
 

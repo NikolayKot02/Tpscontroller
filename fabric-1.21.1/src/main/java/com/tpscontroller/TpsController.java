@@ -8,6 +8,7 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import me.lucko.fabric.api.permissions.v0.Permissions;
 import net.minecraft.server.MinecraftServer;
@@ -57,6 +58,8 @@ public class TpsController implements ModInitializer {
 
     private static volatile float targetTps = DEFAULT_TPS;
     private static volatile Mode mode = Mode.LAG;
+    /** In lag mode, also hold back the players' packets (like a high ping). */
+    private static volatile boolean playerLag = true;
 
     private static long tickStartNanos;
     private static final TickMeter METER = new TickMeter();
@@ -76,6 +79,12 @@ public class TpsController implements ModInitializer {
                 sleepRestOfTick(tickStartNanos, targetTps);
             }
             METER.onTick();
+        });
+
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            if (!PlayerLag.install(handler, TpsController::playerDelayMillis)) {
+                LOGGER.warn("[TPS Controller] Could not find the network connection of a player, player lag is off for them");
+            }
         });
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
@@ -159,6 +168,8 @@ public class TpsController implements ModInitializer {
     /** /tps info - target and actual TPS, mode, language (admins). */
     private static int info(CommandContext<ServerCommandSource> ctx) {
         reply(ctx, message("status", format(targetTps), String.format(Locale.ROOT, "%.1f", METER.tps()), modeName()), false);
+        long delay = playerDelayMillis();
+        reply(ctx, delay > 0 ? message("status.player_lag", String.valueOf(delay)) : message("status.player_lag.off"), false);
         reply(ctx, message("status.language", languageName()), false);
         return (int) targetTps;
     }
@@ -304,6 +315,7 @@ public class TpsController implements ModInitializer {
             targetTps = DEFAULT_TPS;
         }
         mode = Mode.parse(props.getProperty("mode"));
+        playerLag = !"false".equalsIgnoreCase(props.getProperty("player-lag", "true").trim());
         String language = props.getProperty("language", Lang.AUTO);
         if (!LANG.load(language)) {
             LOGGER.warn("[TPS Controller] Unknown language '{}', using auto", language);
@@ -333,13 +345,28 @@ public class TpsController implements ModInitializer {
                 #   lag  - the server stutters like an overloaded one (rubber-banding, teleporting mobs)
                 #   slow - the game runs smoothly but slower, like slow motion
                 mode=%s
-                """.formatted(LANG.setting(), format(MIN_TPS), format(MAX_TPS), format(targetTps), mode.id);
+
+                # Player lag (lag mode only): players' actions reach the server late, like a high ping,
+                # so chests open, hits land and blocks break with a delay. The delay is one tick at the
+                # target TPS: 200 ms at 5 TPS, 500 ms at 2 TPS, none at 20 TPS.
+                #   true  - players lag too
+                #   false - only the world lags (mobs, redstone, plants), players act at once
+                player-lag=%s
+                """.formatted(LANG.setting(), format(MIN_TPS), format(MAX_TPS), format(targetTps), mode.id, playerLag);
         try {
             Files.createDirectories(DIR);
             Files.writeString(CONFIG, text, StandardCharsets.UTF_8);
         } catch (IOException e) {
             LOGGER.warn("[TPS Controller] Could not save {}: {}", CONFIG, e.getMessage());
         }
+    }
+
+    /** How long the players' packets are held back now, in milliseconds: one tick at the target TPS. */
+    static long playerDelayMillis() {
+        if (mode != Mode.LAG || !playerLag || targetTps >= DEFAULT_TPS) {
+            return 0;
+        }
+        return Math.round(1000.0 / targetTps);
     }
 
     /** Sleeps for the rest of the tick so that the whole tick lasts 1/tps seconds. */

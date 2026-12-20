@@ -12,8 +12,10 @@ repositories {
 }
 
 dependencies {
-    // Плагин для Paper 26.4 – 26.4.1
+    // Плагин для Paper 26.3 – 26.4.1
     compileOnly 'io.papermc.paper:paper-api:26.3.build.277-stable'
+    // Netty is part of the server; needed for player lag (the same version as Paper 26.3)
+    compileOnly 'io.netty:netty-transport:4.2.16.Final'
 }
 
 java {

@@ -12,6 +12,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -46,12 +47,21 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     private static final float MIN_TPS = 1.0f;
     private static final float MAX_TPS = 20.0f;
     private static final String DEFAULT_LANGUAGE = "en";
+    /** Written above player-lag when an old config.yml gets the new option. */
+    private static final List<String> PLAYER_LAG_COMMENT = List.of(
+            "Player lag (lag mode only): players' actions reach the server late, like a high ping,",
+            "so chests open, hits land and blocks break with a delay. The delay is one tick at the",
+            "target TPS: 200 ms at 5 TPS, 500 ms at 2 TPS, none at 20 TPS.",
+            "  true  - players lag too",
+            "  false - only the world lags (mobs, redstone, plants), players act at once");
     private static final String[] BUILTIN_LANGUAGES = {"en", "ru"};
     /** Subcommands; each needs tpscontroller.command.<name> (operators by default, LuckPerms-friendly). */
     private static final List<String> SUBCOMMANDS = List.of("info", "set", "reset", "mode", "lang", "reload");
 
     private volatile float targetTps = DEFAULT_TPS;
     private volatile Mode mode = Mode.LAG;
+    /** In lag mode, also hold back the players' packets (like a high ping). */
+    private volatile boolean playerLag = true;
     private Map<String, String> messages = new HashMap<>();
     private String language = DEFAULT_LANGUAGE;
 
@@ -85,6 +95,9 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         }
 
         getServer().getPluginManager().registerEvents(this, this);
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            installPlayerLag(player);
+        }
 
         Bukkit.getScheduler().runTask(this, () -> {
             apply();
@@ -99,12 +112,49 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         if (isSupported()) {
             Bukkit.getServerTickManager().setTickRate(DEFAULT_TPS);
         }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            try {
+                PlayerLag.uninstall(packetListener(player));
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // nothing was installed
+            }
+        }
     }
 
     /** Supported versions: 26.3 - 26.4.1. */
     private static boolean isSupported() {
         String version = Bukkit.getMinecraftVersion();
         return version.equals("26.3") || version.equals("26.4") || version.equals("26.4.1");
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        installPlayerLag(event.getPlayer());
+    }
+
+    /** How long the players' packets are held back now, in milliseconds: one tick at the target TPS. */
+    private long playerDelayMillis() {
+        if (mode != Mode.LAG || !playerLag || targetTps >= DEFAULT_TPS) {
+            return 0;
+        }
+        return Math.round(1000.0 / targetTps);
+    }
+
+    /** The player's packet listener (ServerGamePacketListenerImpl); Paper 26.x runs with Mojang names. */
+    private static Object packetListener(Player player) throws ReflectiveOperationException {
+        Object handle = player.getClass().getMethod("getHandle").invoke(player);
+        return handle.getClass().getField("connection").get(handle);
+    }
+
+    private void installPlayerLag(Player player) {
+        try {
+            if (PlayerLag.install(packetListener(player), this::playerDelayMillis)) {
+                return;
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // reported below
+        }
+        getLogger().warning("Could not find the network connection of " + player.getName() + ", player lag is off for them");
     }
 
     /**
@@ -163,6 +213,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         float saved = (float) getConfig().getDouble("tps", DEFAULT_TPS);
         targetTps = Float.isNaN(saved) ? DEFAULT_TPS : Math.max(MIN_TPS, Math.min(MAX_TPS, saved));
         mode = Mode.parse(getConfig().getString("mode"));
+        playerLag = getConfig().getBoolean("player-lag", true);
         String code = getConfig().getString("language", DEFAULT_LANGUAGE);
         if (!loadLanguage(code)) {
             getLogger().warning("Unknown language '" + code + "', using English");
@@ -174,6 +225,10 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         getConfig().set("tps", (double) targetTps);
         getConfig().set("mode", mode.id);
         getConfig().set("language", language);
+        if (!getConfig().contains("player-lag", true)) {
+            getConfig().set("player-lag", playerLag);
+            getConfig().setComments("player-lag", PLAYER_LAG_COMMENT);
+        }
         saveConfig();
     }
 
@@ -273,6 +328,8 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
             case "info" -> {
                 sender.sendMessage(msg("status", "target", format(targetTps),
                         "actual", String.format(Locale.ROOT, "%.1f", actualTps()), "mode", modeName()));
+                long delay = playerDelayMillis();
+                sender.sendMessage(delay > 0 ? msg("status-player-lag", "delay", String.valueOf(delay)) : msg("status-player-lag-off"));
                 sender.sendMessage(msg("status-language", "language", language));
             }
             case "set" -> {

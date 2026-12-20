@@ -12,3 +12,10 @@ tps: 20.0
 #   lag  - the server stutters like an overloaded one (rubber-banding, teleporting mobs)
 #   slow - the game runs smoothly but slower, like slow motion
 mode: lag
+
+# Player lag (lag mode only): players' actions reach the server late, like a high ping,
+# so chests open, hits land and blocks break with a delay. The delay is one tick at the
+# target TPS: 200 ms at 5 TPS, 500 ms at 2 TPS, none at 20 TPS.
+#   true  - players lag too
+#   false - only the world lags (mobs, redstone, plants), players act at once
+player-lag: true

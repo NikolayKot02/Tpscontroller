@@ -4,6 +4,8 @@
 
 status-simple: "&aTPS сервера: &f{tps}"
 status: "&aЦелевой TPS: &f{target} &7| &aФактический: &f{actual} &7| &aРежим: &f{mode}"
+status-player-lag: "&aЗадержка игроков: &f{delay} мс"
+status-player-lag-off: "&aЗадержка игроков: &fвыкл"
 status-language: "&aЯзык: &f{language}"
 tps-set: "&aTPS сервера установлен на &f{tps} &7(режим: {mode})"
 
