@@ -50,8 +50,8 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     /** Written above player-lag when an old config.yml gets the new option. */
     private static final List<String> PLAYER_LAG_COMMENT = List.of(
             "Player lag (lag mode only): players' actions reach the server late, like a high ping,",
-            "so chests open, hits land and blocks break with a delay. The delay is one tick at the",
-            "target TPS: 200 ms at 5 TPS, 500 ms at 2 TPS, none at 20 TPS.",
+            "so chests open, hits land and blocks break with a delay:",
+            "10 TPS - 200 ms, 5 TPS - 500 ms, 2 TPS - 800 ms, 1 TPS - 1 s, 20 TPS - none.",
             "  true  - players lag too",
             "  false - only the world lags (mobs, redstone, plants), players act at once");
     private static final String[] BUILTIN_LANGUAGES = {"en", "ru"};
@@ -132,12 +132,31 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         installPlayerLag(event.getPlayer());
     }
 
-    /** How long the players' packets are held back now, in milliseconds: one tick at the target TPS. */
+    /**
+     * How long the players' packets are held back now, in milliseconds.
+     * Fixed points: 20 TPS - none, 10 TPS - 200 ms, 5 TPS - 500 ms, 2 TPS - 800 ms, 1 TPS - 1 s;
+     * between them the delay changes smoothly.
+     */
     private long playerDelayMillis() {
         if (mode != Mode.LAG || !playerLag || targetTps >= DEFAULT_TPS) {
             return 0;
         }
-        return Math.round(1000.0 / targetTps);
+        return delayForTps(targetTps);
+    }
+
+    /** TPS and player delay (ms) at the fixed points, from high TPS to low. */
+    private static final float[][] DELAY_POINTS = {{20, 0}, {10, 200}, {5, 500}, {2, 800}, {1, 1000}};
+
+    static long delayForTps(float tps) {
+        for (int i = 1; i < DELAY_POINTS.length; i++) {
+            float[] high = DELAY_POINTS[i - 1];
+            float[] low = DELAY_POINTS[i];
+            if (tps >= low[0]) {
+                float part = (high[0] - tps) / (high[0] - low[0]);
+                return Math.round(high[1] + part * (low[1] - high[1]));
+            }
+        }
+        return Math.round(DELAY_POINTS[DELAY_POINTS.length - 1][1]);
     }
 
     /** The player's packet listener (ServerGamePacketListenerImpl); Paper 26.x runs with Mojang names. */

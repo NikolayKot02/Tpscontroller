@@ -14,8 +14,8 @@ tps: 20.0
 mode: lag
 
 # Player lag (lag mode only): players' actions reach the server late, like a high ping,
-# so chests open, hits land and blocks break with a delay. The delay is one tick at the
-# target TPS: 200 ms at 5 TPS, 500 ms at 2 TPS, none at 20 TPS.
+# so chests open, hits land and blocks break with a delay:
+# 10 TPS - 200 ms, 5 TPS - 500 ms, 2 TPS - 800 ms, 1 TPS - 1 s, 20 TPS - none.
 #   true  - players lag too
 #   false - only the world lags (mobs, redstone, plants), players act at once
 player-lag: true

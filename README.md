@@ -52,7 +52,7 @@ The maximum is 20 TPS (normal game speed); you can't go higher. If a saved value
 ## Modes
 
 - **Lag (`lag`, default)** – the server behaves like an overloaded one. Every tick is made artificially longer while players don't know about it: rubber-banding when walking, mobs stutter and teleport, broken blocks come back, and the console prints `Can't keep up! Is the server overloaded?`.
-  Players lag too: their actions reach the server late, like a high ping, so chests open, hits land and blocks break with a delay. The delay is one tick at the target TPS: 200 ms at 5 TPS, 500 ms at 2 TPS, 1 second at 1 TPS. Turn it off with `player-lag` in the config if only the world (mobs, redstone, plants) should lag.
+  Players lag too: their actions reach the server late, like a high ping, so chests open, hits land and blocks break with a delay. The delay depends on the TPS: 10 TPS – 200 ms, 5 TPS – 500 ms, 2 TPS – 800 ms, 1 TPS – 1 second, 20 TPS – none; in between it changes smoothly (e.g. 15 TPS – 100 ms). Turn it off with `player-lag` in the config if only the world (mobs, redstone, plants) should lag.
 - **Slow motion (`slow`)** – uses Minecraft's built-in tick rate (like `/tick rate`). The server tells players the new TPS and the game runs smoothly but slower, like slow motion, without stuttering.
 
 ## Config
