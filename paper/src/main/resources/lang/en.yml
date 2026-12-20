@@ -1,0 +1,31 @@
+# TPS Controller - English
+# Colors: &a green, &c red, &f white, &7 gray, ...
+# Placeholders in {braces} are filled in by the plugin.
+
+status: "&aTarget TPS: &f{target} &7| &aActual: &f{actual} &7| &aMode: &f{mode}"
+tps-set: "&aServer TPS set to &f{tps} &7(mode: {mode})"
+
+usage: "&cUsage: /{label} [set <tps> | reset | mode <lag|slow> | lang <language> | reload]"
+usage-set: "&cUsage: /{label} set <{min}-{max}>"
+not-a-number: "&cNot a number: {value}"
+out-of-range: "&cTPS must be between {min} and {max}"
+
+mode-current: "&aMode: &f{mode} &7- {description}"
+mode-hint: "&7Switch: /{label} mode lag | /{label} mode slow"
+mode-unknown: "&cModes: lag or slow"
+mode-lag-name: "lag"
+mode-lag-description: "the server stutters like an overloaded one: rubber-banding, teleporting mobs, blocks coming back"
+mode-slow-name: "slow motion"
+mode-slow-description: "the game runs smoothly but slower, like slow motion"
+
+language-current: "&aLanguage: &f{language} &7| Available: {available}"
+language-changed: "&aLanguage set to &f{language}"
+language-unknown: "&cUnknown language: {language}. Available: {available}"
+
+reload-done: "&aTPS Controller config reloaded (TPS: &f{tps}&a, mode: &f{mode}&a, language: &f{language}&a)"
+
+log-restored: "Restored TPS: {tps} (mode: {mode})"
+log-tps-set: "{sender} set TPS to {tps}"
+log-mode-set: "{sender} switched mode to {mode}"
+log-unsupported: "This plugin only works on Paper 26.4 - 26.4.1, but the server is {version}. Plugin disabled."
+log-override-failed: "Could not replace the built-in /tps, use /tpscontroller:tps ({error})"

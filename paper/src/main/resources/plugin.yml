@@ -2,14 +2,14 @@ name: TpsController
 version: '${version}'
 main: com.tpscontroller.paper.TpsControllerPlugin
 api-version: '26.4'
-description: Команда /tps для установки скорости тиков (TPS) сервера.
+description: "The /tps command sets the server TPS: real lag like an overloaded server, or smooth slow motion."
 authors: [NikolayKot02]
 commands:
   tps:
-    description: Показать или изменить TPS сервера
-    usage: /tps [set <tps>|reset]
+    description: Show or change the server TPS
+    usage: "/tps [set <tps>|reset|mode <lag|slow>|lang <language>|reload]"
     permission: tpscontroller.use
 permissions:
   tpscontroller.use:
-    description: Доступ к команде /tps
+    description: Access to the /tps command
     default: op

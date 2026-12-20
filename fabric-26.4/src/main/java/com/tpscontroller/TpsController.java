@@ -2,6 +2,8 @@ package com.tpscontroller;
 
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.arguments.FloatArgument;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import com.mojang.brigadier.context.CommandContext;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -18,21 +20,23 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Properties;
 
 /**
- * TPS Controller: команда /tps позволяет задать TPS сервера.
+ * TPS Controller: the /tps command sets the server TPS.
  *
- * /tps                — показать TPS и режим
- * /tps set <tps>      — установить TPS (1..20)
- * /tps reset          — вернуть стандартные 20 TPS
- * /tps mode lag|slow  — режим: лаги (как перегруженный сервер) или плавное замедление
+ * /tps                  - show TPS and mode
+ * /tps set <tps>        - set TPS (1..20)
+ * /tps reset            - back to the default 20 TPS
+ * /tps mode lag|slow    - lag (like an overloaded server) or smooth slow motion
+ * /tps lang <language>  - change the message language
+ * /tps reload           - reload the config and language files
  *
- * Настройки сохраняются между перезапусками.
+ * Settings: config/tpscontroller/config.properties, languages: config/tpscontroller/lang/
  */
 public class TpsController implements ModInitializer {
     public static final String MOD_ID = "tpscontroller";
@@ -42,7 +46,12 @@ public class TpsController implements ModInitializer {
     public static final float MIN_TPS = 1.0f;
     public static final float MAX_TPS = 20.0f;
 
-    private static final Path CONFIG = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID + ".properties");
+    private static final Path DIR = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID);
+    private static final Path CONFIG = DIR.resolve("config.properties");
+    /** Config file of versions before 1.5.0, migrated on first start. */
+    private static final Path OLD_CONFIG = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID + ".properties");
+
+    private static final Lang LANG = new Lang(DIR.resolve("lang"));
 
     private static volatile float targetTps = DEFAULT_TPS;
     private static volatile Mode mode = Mode.LAG;
@@ -52,23 +61,25 @@ public class TpsController implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        LANG.init();
+        loadConfig();
+
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> register(dispatcher));
 
         ServerTickEvents.START_SERVER_TICK.register(server -> tickStartNanos = System.nanoTime());
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (mode == Mode.LAG) {
-                // Тик искусственно длится дольше, а клиенты об этом не знают:
-                // получаются настоящие лаги (откаты, телепорты мобов, задержка блоков).
-                Lag.sleepRestOfTick(tickStartNanos, targetTps);
+                // The tick is made artificially longer while clients don't know about it:
+                // this gives real lag (rubber-banding, teleporting mobs, blocks coming back).
+                sleepRestOfTick(tickStartNanos, targetTps);
             }
             METER.onTick();
         });
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
-            loadConfig();
             apply(server);
             if (targetTps != DEFAULT_TPS) {
-                LOGGER.info("[TPS Controller] Восстановлен TPS: {} (режим: {})", format(targetTps), mode.title);
+                LOGGER.info("[TPS Controller] {}", LANG.plain("log.restored", "tps", format(targetTps), "mode", modeName()));
             }
         });
     }
@@ -85,20 +96,37 @@ public class TpsController implements ModInitializer {
                 .then(Commands.literal("mode")
                         .executes(TpsController::showMode)
                         .then(Commands.literal("lag").executes(ctx -> setMode(ctx, Mode.LAG)))
-                        .then(Commands.literal("slow").executes(ctx -> setMode(ctx, Mode.SLOW)))));
+                        .then(Commands.literal("slow").executes(ctx -> setMode(ctx, Mode.SLOW))))
+                .then(Commands.literal("lang")
+                        .executes(TpsController::showLanguage)
+                        .then(Commands.argument("language", StringArgument.word())
+                                .suggests(SuggestionProviders.serverOnly((server, ctx, builder) -> {
+                                    String typed = builder.getRemainingLowerCase();
+                                    for (String code : LANG.availableList()) {
+                                        if (code.startsWith(typed)) {
+                                            builder.suggest(code);
+                                        }
+                                    }
+                                    return builder.buildFuture();
+                                }))
+                                .executes(ctx -> setLanguage(ctx, StringArgument.getString(ctx, "language")))))
+                .then(Commands.literal("reload")
+                        .executes(TpsController::reload)));
+    }
+
+    private static void reply(CommandContext<CommandSourceStack> ctx, String message, boolean broadcast) {
+        ctx.getSource().sendSuccess(() -> Component.literal(message), broadcast);
     }
 
     private static int show(CommandContext<CommandSourceStack> ctx) {
-        ctx.getSource().sendSuccess(() -> Component.literal(
-                "§aЦелевой TPS: §f" + format(targetTps)
-                        + " §7| §aФактический: §f" + String.format(Locale.ROOT, "%.1f", METER.tps())
-                        + " §7| §aРежим: §f" + mode.title), false);
+        reply(ctx, LANG.get("status", "target", format(targetTps),
+                "actual", String.format(Locale.ROOT, "%.1f", METER.tps()), "mode", modeName()), false);
         return (int) targetTps;
     }
 
     private static int showMode(CommandContext<CommandSourceStack> ctx) {
-        ctx.getSource().sendSuccess(() -> Component.literal("§aРежим: §f" + mode.title + " §7— " + mode.description
-                + "\n§7Переключить: /tps mode lag | /tps mode slow"), false);
+        reply(ctx, LANG.get("mode.current", "mode", modeName(), "description", modeDescription())
+                + "\n" + LANG.get("mode.hint"), false);
         return 1;
     }
 
@@ -106,8 +134,7 @@ public class TpsController implements ModInitializer {
         targetTps = tps;
         apply(ctx.getSource().getServer());
         saveConfig();
-        ctx.getSource().sendSuccess(() -> Component.literal("§aTPS сервера установлен на §f" + format(tps)
-                + " §7(режим: " + mode.title + ")"), true);
+        reply(ctx, LANG.get("tps.set", "tps", format(tps), "mode", modeName()), true);
         return (int) tps;
     }
 
@@ -115,13 +142,44 @@ public class TpsController implements ModInitializer {
         mode = newMode;
         apply(ctx.getSource().getServer());
         saveConfig();
-        ctx.getSource().sendSuccess(() -> Component.literal("§aРежим: §f" + newMode.title + " §7— " + newMode.description), true);
+        reply(ctx, LANG.get("mode.current", "mode", modeName(), "description", modeDescription()), true);
         return 1;
     }
 
-    /** В режиме лагов скорость игры остаётся 20, а тормозит сам сервер; в режиме замедления — наоборот. */
+    private static int showLanguage(CommandContext<CommandSourceStack> ctx) {
+        reply(ctx, LANG.get("language.current", "language", LANG.current(), "available", LANG.available()), false);
+        return 1;
+    }
+
+    private static int setLanguage(CommandContext<CommandSourceStack> ctx, String code) {
+        if (!LANG.load(code)) {
+            reply(ctx, LANG.get("language.unknown", "language", code, "available", LANG.available()), false);
+            return 0;
+        }
+        saveConfig();
+        reply(ctx, LANG.get("language.changed", "language", LANG.current()), true);
+        return 1;
+    }
+
+    private static int reload(CommandContext<CommandSourceStack> ctx) {
+        LANG.init();
+        loadConfig();
+        apply(ctx.getSource().getServer());
+        reply(ctx, LANG.get("reload.done", "tps", format(targetTps), "mode", modeName(), "language", LANG.current()), true);
+        return 1;
+    }
+
+    /** In lag mode the game speed stays at 20 and the server itself is slow; in slow mode it is the other way round. */
     private static void apply(MinecraftServer server) {
         server.tickRateManager().setTickRate(mode == Mode.SLOW ? targetTps : DEFAULT_TPS);
+    }
+
+    private static String modeName() {
+        return LANG.get("mode." + mode.id + ".name");
+    }
+
+    private static String modeDescription() {
+        return LANG.get("mode." + mode.id + ".description");
     }
 
     private static String format(float tps) {
@@ -129,70 +187,88 @@ public class TpsController implements ModInitializer {
     }
 
     private static void loadConfig() {
-        if (!Files.exists(CONFIG)) {
-            return;
-        }
+        Path file = Files.exists(CONFIG) ? CONFIG : OLD_CONFIG;
         Properties props = new Properties();
-        try (Reader reader = Files.newBufferedReader(CONFIG)) {
-            props.load(reader);
-            float tps = Float.parseFloat(props.getProperty("tps", String.valueOf(DEFAULT_TPS)));
+        if (Files.exists(file)) {
+            try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+                props.load(reader);
+            } catch (IOException e) {
+                LOGGER.warn("[TPS Controller] Could not read {}: {}", file, e.getMessage());
+            }
+        }
+        try {
+            float tps = Float.parseFloat(props.getProperty("tps", String.valueOf(DEFAULT_TPS)).trim());
             targetTps = Float.isNaN(tps) ? DEFAULT_TPS : Math.max(MIN_TPS, Math.min(MAX_TPS, tps));
-            mode = Mode.parse(props.getProperty("mode"));
-        } catch (IOException | NumberFormatException e) {
-            LOGGER.warn("[TPS Controller] Не удалось прочитать {}: {}", CONFIG, e.getMessage());
+        } catch (NumberFormatException e) {
+            targetTps = DEFAULT_TPS;
+        }
+        mode = Mode.parse(props.getProperty("mode"));
+        String language = props.getProperty("language", Lang.DEFAULT).trim();
+        if (!LANG.load(language)) {
+            LOGGER.warn("[TPS Controller] Unknown language '{}', using English", language);
+            LANG.load(Lang.DEFAULT);
+        }
+        if (Files.notExists(CONFIG)) {
+            saveConfig();
         }
     }
 
     private static void saveConfig() {
-        Properties props = new Properties();
-        props.setProperty("tps", String.valueOf(targetTps));
-        props.setProperty("mode", mode.name().toLowerCase(Locale.ROOT));
+        String text = """
+                # TPS Controller configuration
+                # You can edit this file and run /tps reload, or use the /tps commands.
+
+                # Message language: a file name from the lang folder (en, ru, or your own, e.g. de -> lang/de.properties)
+                language=%s
+
+                # Target TPS, from %s to %s
+                tps=%s
+
+                # Mode:
+                #   lag  - the server stutters like an overloaded one (rubber-banding, teleporting mobs)
+                #   slow - the game runs smoothly but slower, like slow motion
+                mode=%s
+                """.formatted(LANG.current(), format(MIN_TPS), format(MAX_TPS), format(targetTps), mode.id);
         try {
-            Files.createDirectories(CONFIG.getParent());
-            try (Writer writer = Files.newBufferedWriter(CONFIG)) {
-                props.store(writer, "TPS Controller (mode: lag | slow)");
-            }
+            Files.createDirectories(DIR);
+            Files.writeString(CONFIG, text, StandardCharsets.UTF_8);
         } catch (IOException e) {
-            LOGGER.warn("[TPS Controller] Не удалось сохранить {}: {}", CONFIG, e.getMessage());
+            LOGGER.warn("[TPS Controller] Could not save {}: {}", CONFIG, e.getMessage());
+        }
+    }
+
+    /** Sleeps for the rest of the tick so that the whole tick lasts 1/tps seconds. */
+    private static void sleepRestOfTick(long tickStartNanos, float tps) {
+        if (tps >= DEFAULT_TPS) {
+            return;
+        }
+        long remaining = (long) (1_000_000_000.0 / tps) - (System.nanoTime() - tickStartNanos);
+        if (remaining <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(remaining / 1_000_000L, (int) (remaining % 1_000_000L));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
     enum Mode {
-        LAG("лаги", "сервер тормозит как перегруженный: откаты, телепорты мобов, задержка блоков"),
-        SLOW("замедление", "игра плавно идёт медленнее, как замедленная съёмка");
+        LAG("lag"),
+        SLOW("slow");
 
-        final String title;
-        final String description;
+        final String id;
 
-        Mode(String title, String description) {
-            this.title = title;
-            this.description = description;
+        Mode(String id) {
+            this.id = id;
         }
 
         static Mode parse(String value) {
-            return "slow".equalsIgnoreCase(value) ? SLOW : LAG;
+            return value != null && "slow".equalsIgnoreCase(value.trim()) ? SLOW : LAG;
         }
     }
 
-    static final class Lag {
-        /** Досыпает остаток тика, чтобы весь тик длился 1/tps секунды. */
-        static void sleepRestOfTick(long tickStartNanos, float tps) {
-            if (tps >= DEFAULT_TPS) {
-                return;
-            }
-            long remaining = (long) (1_000_000_000.0 / tps) - (System.nanoTime() - tickStartNanos);
-            if (remaining <= 0) {
-                return;
-            }
-            try {
-                Thread.sleep(remaining / 1_000_000L, (int) (remaining % 1_000_000L));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
-    }
-
-    /** Реальный TPS по времени последних тиков. */
+    /** Real TPS measured from the time of the last ticks. */
     static final class TickMeter {
         private final long[] ends = new long[100];
         private int count;

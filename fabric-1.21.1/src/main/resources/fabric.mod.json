@@ -3,7 +3,7 @@
   "id": "tpscontroller",
   "version": "${version}",
   "name": "TPS Controller",
-  "description": "Команда /tps для установки скорости тиков (TPS) сервера.",
+  "description": "The /tps command sets the server TPS: real lag like an overloaded server, or smooth slow motion.",
   "authors": ["NikolayKot02"],
   "license": "MIT",
   "environment": "*",

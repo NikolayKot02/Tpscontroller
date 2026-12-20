@@ -1,0 +1,31 @@
+# TPS Controller - Русский
+# Цвета: &a зелёный, &c красный, &f белый, &7 серый, ...
+# Значения в {скобках} подставляет плагин.
+
+status: "&aЦелевой TPS: &f{target} &7| &aФактический: &f{actual} &7| &aРежим: &f{mode}"
+tps-set: "&aTPS сервера установлен на &f{tps} &7(режим: {mode})"
+
+usage: "&cИспользование: /{label} [set <tps> | reset | mode <lag|slow> | lang <язык> | reload]"
+usage-set: "&cИспользование: /{label} set <{min}-{max}>"
+not-a-number: "&cЭто не число: {value}"
+out-of-range: "&cTPS должен быть от {min} до {max}"
+
+mode-current: "&aРежим: &f{mode} &7- {description}"
+mode-hint: "&7Переключить: /{label} mode lag | /{label} mode slow"
+mode-unknown: "&cРежимы: lag (лаги) или slow (замедление)"
+mode-lag-name: "лаги"
+mode-lag-description: "сервер тормозит как перегруженный: откаты, телепорты мобов, блоки появляются обратно"
+mode-slow-name: "замедление"
+mode-slow-description: "игра плавно идёт медленнее, как замедленная съёмка"
+
+language-current: "&aЯзык: &f{language} &7| Доступные: {available}"
+language-changed: "&aЯзык изменён на &f{language}"
+language-unknown: "&cНеизвестный язык: {language}. Доступные: {available}"
+
+reload-done: "&aНастройки TPS Controller перезагружены (TPS: &f{tps}&a, режим: &f{mode}&a, язык: &f{language}&a)"
+
+log-restored: "Восстановлен TPS: {tps} (режим: {mode})"
+log-tps-set: "{sender} установил TPS: {tps}"
+log-mode-set: "{sender} включил режим: {mode}"
+log-unsupported: "Плагин работает только на Paper 26.4 - 26.4.1, а сервер версии {version}. Плагин выключен."
+log-override-failed: "Не удалось заменить встроенную /tps, используйте /tpscontroller:tps ({error})"
