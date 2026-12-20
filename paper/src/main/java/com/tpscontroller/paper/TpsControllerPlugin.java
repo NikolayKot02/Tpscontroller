@@ -42,7 +42,8 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     @Override
     public void onEnable() {
         if (!isSupported()) {
-            getLogger().severe("Этой версии сервера не хватает API для смены TPS. Нужен Paper 1.20.4 или новее.");
+            getLogger().severe("Плагин работает только на Paper 26.4 – 26.4.1, а сервер версии "
+                    + Bukkit.getMinecraftVersion() + ". Плагин выключен.");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -129,14 +130,12 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         }
     }
 
+    /** Поддерживаемые версии: 26.4 и 26.4.1. */
     private static boolean isSupported() {
-        try {
-            Bukkit.class.getMethod("getServerTickManager");
-            return true;
-        } catch (NoSuchMethodException e) {
-            return false;
-        }
+        String version = Bukkit.getMinecraftVersion();
+        return version.equals("26.4") || version.equals("26.4.1");
     }
+
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {

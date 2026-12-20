@@ -1,7 +1,7 @@
 name: TpsController
 version: '${version}'
 main: com.tpscontroller.paper.TpsControllerPlugin
-api-version: '1.20'
+api-version: '26.4'
 description: Команда /tps для установки скорости тиков (TPS) сервера.
 authors: [NikolayKot02]
 commands:
