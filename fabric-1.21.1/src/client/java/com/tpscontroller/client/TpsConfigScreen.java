@@ -21,7 +21,7 @@ public class TpsConfigScreen extends Screen {
     private String language;
 
     public TpsConfigScreen(Screen parent) {
-        super(Text.literal(TpsController.text("screen.title")));
+        super(TpsController.message("screen.title"));
         this.parent = parent;
         this.tps = TpsController.targetTps();
         this.slow = TpsController.slowMode();
@@ -49,14 +49,14 @@ public class TpsConfigScreen extends Screen {
             button.setMessage(languageText());
         }).dimensions(x, y + 48, 200, 20).build());
 
-        addCentered(Text.literal(TpsController.text("screen.note")).styled(style -> style.withColor(0xA0A0A0)), y + 76);
+        addCentered(TpsController.message("screen.note").copy().styled(style -> style.withColor(0xA0A0A0)), y + 76);
 
-        addDrawableChild(ButtonWidget.builder(Text.literal(TpsController.text("screen.done")), button -> {
+        addDrawableChild(ButtonWidget.builder(TpsController.message("screen.done"), button -> {
             TpsController.update(tps, slow, language, client == null ? null : client.getServer());
             close();
         }).dimensions(x, height - 28, 98, 20).build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal(TpsController.text("screen.cancel")), button -> close())
+        addDrawableChild(ButtonWidget.builder(TpsController.message("screen.cancel"), button -> close())
                 .dimensions(x + 102, height - 28, 98, 20).build());
     }
 
@@ -73,12 +73,12 @@ public class TpsConfigScreen extends Screen {
     }
 
     private Text modeText() {
-        return Text.literal(TpsController.text("screen.mode",
-                "value", TpsController.text(slow ? "mode.slow.name" : "mode.lag.name")));
+        return TpsController.message("screen.mode", TpsController.message(slow ? "mode.slow.name" : "mode.lag.name"));
     }
 
     private Text languageText() {
-        return Text.literal(TpsController.text("screen.language", "value", language));
+        Object name = "auto".equals(language) ? TpsController.message("language.auto") : language;
+        return TpsController.message("screen.language", name);
     }
 
     private static String format(float value) {
@@ -94,7 +94,7 @@ public class TpsConfigScreen extends Screen {
 
         @Override
         protected void updateMessage() {
-            setMessage(Text.literal(TpsController.text("screen.tps", "value", format(tps))));
+            setMessage(TpsController.message("screen.tps", format(tps)));
         }
 
         @Override

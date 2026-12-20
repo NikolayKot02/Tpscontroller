@@ -1,5 +1,9 @@
 package com.tpscontroller;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -8,40 +12,48 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IllegalFormatException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Properties;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 /**
- * Translatable messages.
+ * Message language.
  *
- * Language files live in config/tpscontroller/lang/<code>.properties (UTF-8).
- * Built-in languages (en, ru) are copied there on first start so they can be edited.
- * To add a language, copy en.properties to e.g. de.properties, translate it and run /tps lang de.
- * Missing keys fall back to English. Colors use & codes (&a, &f, &7, ...).
+ * Translations use Minecraft's own format: assets/tpscontroller/lang/<code>.json (en_us, ru_ru, ...),
+ * with %1$s, %2$s placeholders.
+ *
+ * "auto" (the default): messages are sent as translatable text, so every player who has the mod
+ * sees them in their own Minecraft language. Players without the mod and the server console
+ * see English.
+ *
+ * A fixed code (e.g. "ru_ru"): everyone sees that language. Custom languages can be added as
+ * config/tpscontroller/lang/<code>.json; & color codes are allowed there.
  */
 final class Lang {
-    static final String DEFAULT = "en";
-    private static final String[] BUILTIN = {"en", "ru"};
+    static final String AUTO = "auto";
+    static final String FALLBACK = "en_us";
+    private static final String[] BUILTIN = {"en_us", "ru_ru"};
     private static final Pattern COLOR = Pattern.compile("&([0-9a-fk-orA-FK-OR])");
 
     private final Path dir;
-    private final Map<String, String> messages = new HashMap<>();
-    private String current = DEFAULT;
+    private final Map<String, String> patterns = new HashMap<>();
+    private String setting = AUTO;
 
     Lang(Path dir) {
         this.dir = dir;
     }
 
-    /** Copies built-in language files to the config folder if they are missing. */
+    /** Copies the built-in language files to the config folder as examples for custom translations. */
     void init() {
         try {
             Files.createDirectories(dir);
             for (String code : BUILTIN) {
-                Path file = dir.resolve(code + ".properties");
+                Path file = dir.resolve(code + ".json");
                 if (Files.notExists(file)) {
                     try (InputStream in = resource(code)) {
                         if (in != null) {
@@ -55,80 +67,90 @@ final class Lang {
         }
     }
 
-    boolean exists(String code) {
-        return isBuiltin(code) || Files.exists(dir.resolve(code + ".properties"));
+    /** Old values "en" and "ru" (before 1.7.0) mean "auto". */
+    static String normalize(String code) {
+        if (code == null) {
+            return AUTO;
+        }
+        code = code.trim().toLowerCase(Locale.ROOT).replace('-', '_');
+        return code.isEmpty() || code.equals("en") || code.equals("ru") ? AUTO : code;
     }
 
-    /** Loads a language. Returns false if it does not exist. */
+    /** Selects a language ("auto" or a code). Returns false if it does not exist. */
     boolean load(String code) {
-        code = code.toLowerCase(Locale.ROOT);
-        if (!code.matches("[a-z0-9_\\-]+") || !exists(code)) {
+        code = normalize(code);
+        boolean auto = code.equals(AUTO);
+        if (!auto && (!code.matches("[a-z0-9_]+") || !exists(code))) {
             return false;
         }
+        String patternsCode = auto ? FALLBACK : code;
         Map<String, String> loaded = new HashMap<>();
-        readResource(DEFAULT, loaded);
-        if (!code.equals(DEFAULT)) {
-            readResource(code, loaded);
+        readResource(FALLBACK, loaded);
+        if (!patternsCode.equals(FALLBACK)) {
+            readResource(patternsCode, loaded);
         }
-        readFile(dir.resolve(code + ".properties"), loaded);
-        messages.clear();
-        messages.putAll(loaded);
-        current = code;
+        if (!auto) {
+            readFile(dir.resolve(code + ".json"), loaded);
+        }
+        patterns.clear();
+        patterns.putAll(loaded);
+        setting = code;
         return true;
     }
 
-    String current() {
-        return current;
+    boolean isAuto() {
+        return AUTO.equals(setting);
     }
 
-    /** All languages: built-in ones and any files in the lang folder. */
-    String available() {
-        TreeSet<String> codes = new TreeSet<>();
-        for (String code : BUILTIN) {
-            codes.add(code);
-        }
+    String setting() {
+        return setting;
+    }
+
+    /** "auto", the built-in languages and any files in the lang folder. */
+    List<String> available() {
+        TreeSet<String> codes = new TreeSet<>(List.of(BUILTIN));
         if (Files.isDirectory(dir)) {
-            try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*.properties")) {
+            try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*.json")) {
                 for (Path file : files) {
                     String name = file.getFileName().toString();
-                    codes.add(name.substring(0, name.length() - ".properties".length()).toLowerCase(Locale.ROOT));
+                    codes.add(name.substring(0, name.length() - ".json".length()).toLowerCase(Locale.ROOT));
                 }
             } catch (IOException ignored) {
                 // fall back to the built-in list
             }
         }
-        return String.join(", ", codes);
+        List<String> list = new ArrayList<>();
+        list.add(AUTO);
+        list.addAll(codes);
+        return list;
     }
 
-    Iterable<String> availableList() {
-        return java.util.Arrays.asList(available().split(", "));
+    /** The pattern of a key (with %1$s placeholders) in the selected language. */
+    String pattern(String key) {
+        return patterns.getOrDefault(key, key);
     }
 
-    /** Message by key; placeholders are given as pairs: "tps", 20, "mode", "lag". */
-    String get(String key, Object... placeholders) {
-        String text = messages.getOrDefault(key, key);
-        for (int i = 0; i + 1 < placeholders.length; i += 2) {
-            text = text.replace("{" + placeholders[i] + "}", String.valueOf(placeholders[i + 1]));
+    /** The message with arguments filled in. */
+    String format(String key, Object... args) {
+        String pattern = pattern(key);
+        try {
+            return String.format(Locale.ROOT, pattern, args);
+        } catch (IllegalFormatException e) {
+            return pattern;
         }
-        return COLOR.matcher(text).replaceAll("§$1");
     }
 
-    /** Same as {@link #get} but without color codes, for the server log. */
-    String plain(String key, Object... placeholders) {
-        return get(key, placeholders).replaceAll("§.", "");
-    }
-
-    private static boolean isBuiltin(String code) {
+    private boolean exists(String code) {
         for (String builtin : BUILTIN) {
             if (builtin.equals(code)) {
                 return true;
             }
         }
-        return false;
+        return Files.exists(dir.resolve(code + ".json"));
     }
 
     private static InputStream resource(String code) {
-        return Lang.class.getResourceAsStream("/assets/tpscontroller/lang/" + code + ".properties");
+        return Lang.class.getResourceAsStream("/assets/tpscontroller/lang/" + code + ".json");
     }
 
     private static void readResource(String code, Map<String, String> into) {
@@ -136,7 +158,7 @@ final class Lang {
             if (in != null) {
                 read(new InputStreamReader(in, StandardCharsets.UTF_8), into);
             }
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             TpsController.LOGGER.warn("[TPS Controller] Could not read built-in language {}: {}", code, e.getMessage());
         }
     }
@@ -147,16 +169,17 @@ final class Lang {
         }
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             read(reader, into);
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             TpsController.LOGGER.warn("[TPS Controller] Could not read {}: {}", file, e.getMessage());
         }
     }
 
-    private static void read(Reader reader, Map<String, String> into) throws IOException {
-        Properties props = new Properties();
-        props.load(reader);
-        for (String name : props.stringPropertyNames()) {
-            into.put(name, props.getProperty(name));
+    private static void read(Reader reader, Map<String, String> into) {
+        JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
+        for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
+            if (entry.getValue().isJsonPrimitive()) {
+                into.put(entry.getKey(), COLOR.matcher(entry.getValue().getAsString()).replaceAll("§$1"));
+            }
         }
     }
 }

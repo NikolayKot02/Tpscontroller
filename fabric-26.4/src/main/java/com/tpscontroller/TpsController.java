@@ -36,7 +36,7 @@ import java.util.Properties;
  * /tps lang <language>  - change the message language
  * /tps reload           - reload the config and language files
  *
- * Settings: config/tpscontroller/config.properties, languages: config/tpscontroller/lang/
+ * Settings: config/tpscontroller/config.properties, custom languages: config/tpscontroller/lang/
  */
 public class TpsController implements ModInitializer {
     public static final String MOD_ID = "tpscontroller";
@@ -79,7 +79,7 @@ public class TpsController implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             apply(server);
             if (targetTps != DEFAULT_TPS) {
-                LOGGER.info("[TPS Controller] {}", LANG.plain("log.restored", "tps", format(targetTps), "mode", modeName()));
+                LOGGER.info("[TPS Controller] {}", plain(message("log.restored", format(targetTps), modeName())));
             }
         });
     }
@@ -102,7 +102,7 @@ public class TpsController implements ModInitializer {
                         .then(Commands.argument("language", StringArgument.word())
                                 .suggests(SuggestionProviders.serverOnly((server, ctx, builder) -> {
                                     String typed = builder.getRemainingLowerCase();
-                                    for (String code : LANG.availableList()) {
+                                    for (String code : LANG.available()) {
                                         if (code.startsWith(typed)) {
                                             builder.suggest(code);
                                         }
@@ -114,19 +114,18 @@ public class TpsController implements ModInitializer {
                         .executes(TpsController::reload)));
     }
 
-    private static void reply(CommandContext<CommandSourceStack> ctx, String message, boolean broadcast) {
-        ctx.getSource().sendSuccess(() -> Component.literal(message), broadcast);
+    private static void reply(CommandContext<CommandSourceStack> ctx, Component message, boolean broadcast) {
+        ctx.getSource().sendSuccess(() -> message, broadcast);
     }
 
     private static int show(CommandContext<CommandSourceStack> ctx) {
-        reply(ctx, LANG.get("status", "target", format(targetTps),
-                "actual", String.format(Locale.ROOT, "%.1f", METER.tps()), "mode", modeName()), false);
+        reply(ctx, message("status", format(targetTps), String.format(Locale.ROOT, "%.1f", METER.tps()), modeName()), false);
         return (int) targetTps;
     }
 
     private static int showMode(CommandContext<CommandSourceStack> ctx) {
-        reply(ctx, LANG.get("mode.current", "mode", modeName(), "description", modeDescription())
-                + "\n" + LANG.get("mode.hint"), false);
+        reply(ctx, message("mode.current", modeName(), modeDescription()), false);
+        reply(ctx, message("mode.hint"), false);
         return 1;
     }
 
@@ -134,7 +133,7 @@ public class TpsController implements ModInitializer {
         targetTps = tps;
         apply(ctx.getSource().getServer());
         saveConfig();
-        reply(ctx, LANG.get("tps.set", "tps", format(tps), "mode", modeName()), true);
+        reply(ctx, message("tps.set", format(tps), modeName()), true);
         return (int) tps;
     }
 
@@ -142,22 +141,22 @@ public class TpsController implements ModInitializer {
         mode = newMode;
         apply(ctx.getSource().getServer());
         saveConfig();
-        reply(ctx, LANG.get("mode.current", "mode", modeName(), "description", modeDescription()), true);
+        reply(ctx, message("mode.current", modeName(), modeDescription()), true);
         return 1;
     }
 
     private static int showLanguage(CommandContext<CommandSourceStack> ctx) {
-        reply(ctx, LANG.get("language.current", "language", LANG.current(), "available", LANG.available()), false);
+        reply(ctx, message("language.current", languageName(), String.join(", ", LANG.available())), false);
         return 1;
     }
 
     private static int setLanguage(CommandContext<CommandSourceStack> ctx, String code) {
         if (!LANG.load(code)) {
-            reply(ctx, LANG.get("language.unknown", "language", code, "available", LANG.available()), false);
+            reply(ctx, message("language.unknown", code, String.join(", ", LANG.available())), false);
             return 0;
         }
         saveConfig();
-        reply(ctx, LANG.get("language.changed", "language", LANG.current()), true);
+        reply(ctx, message("language.changed", languageName()), true);
         return 1;
     }
 
@@ -165,8 +164,43 @@ public class TpsController implements ModInitializer {
         LANG.init();
         loadConfig();
         apply(ctx.getSource().getServer());
-        reply(ctx, LANG.get("reload.done", "tps", format(targetTps), "mode", modeName(), "language", LANG.current()), true);
+        reply(ctx, message("reload.done", format(targetTps), modeName(), languageName()), true);
         return 1;
+    }
+
+    // ---------------------------------------------------------------- messages
+
+    /**
+     * A message by key (without the "tpscontroller." prefix).
+     * In "auto" mode it is translatable: every player who has the mod sees it in their own Minecraft
+     * language, everyone else (and the console) sees English. With a fixed language it is plain text.
+     */
+    public static Component message(String key, Object... args) {
+        String fullKey = "tpscontroller." + key;
+        if (LANG.isAuto()) {
+            return Component.translatableWithFallback(fullKey, LANG.pattern(fullKey), args);
+        }
+        Object[] plainArgs = new Object[args.length];
+        for (int i = 0; i < args.length; i++) {
+            plainArgs[i] = args[i] instanceof Component text ? text.getString() : args[i];
+        }
+        return Component.literal(LANG.format(fullKey, plainArgs));
+    }
+
+    private static String plain(Component text) {
+        return text.getString().replaceAll("§.", "");
+    }
+
+    private static Component modeName() {
+        return message("mode." + mode.id + ".name");
+    }
+
+    private static Component modeDescription() {
+        return message("mode." + mode.id + ".description");
+    }
+
+    private static Object languageName() {
+        return LANG.isAuto() ? message("language.auto") : LANG.setting();
     }
 
     // ---------------------------------------------------------------- API for the settings screen
@@ -179,19 +213,13 @@ public class TpsController implements ModInitializer {
         return mode == Mode.SLOW;
     }
 
+    /** "auto" or a language code. */
     public static String language() {
-        return LANG.current();
+        return LANG.setting();
     }
 
     public static java.util.List<String> languages() {
-        java.util.List<String> list = new java.util.ArrayList<>();
-        LANG.availableList().forEach(list::add);
-        return list;
-    }
-
-    /** Translated text for the settings screen, without colors. */
-    public static String text(String key, Object... placeholders) {
-        return LANG.plain(key, placeholders);
+        return LANG.available();
     }
 
     /**
@@ -202,7 +230,7 @@ public class TpsController implements ModInitializer {
         targetTps = Math.max(MIN_TPS, Math.min(MAX_TPS, tps));
         mode = slow ? Mode.SLOW : Mode.LAG;
         if (!LANG.load(language)) {
-            LANG.load(Lang.DEFAULT);
+            LANG.load(Lang.AUTO);
         }
         saveConfig();
         if (server != null) {
@@ -213,14 +241,6 @@ public class TpsController implements ModInitializer {
     /** In lag mode the game speed stays at 20 and the server itself is slow; in slow mode it is the other way round. */
     private static void apply(MinecraftServer server) {
         server.tickRateManager().setTickRate(mode == Mode.SLOW ? targetTps : DEFAULT_TPS);
-    }
-
-    private static String modeName() {
-        return LANG.get("mode." + mode.id + ".name");
-    }
-
-    private static String modeDescription() {
-        return LANG.get("mode." + mode.id + ".description");
     }
 
     private static String format(float tps) {
@@ -244,10 +264,10 @@ public class TpsController implements ModInitializer {
             targetTps = DEFAULT_TPS;
         }
         mode = Mode.parse(props.getProperty("mode"));
-        String language = props.getProperty("language", Lang.DEFAULT).trim();
+        String language = props.getProperty("language", Lang.AUTO);
         if (!LANG.load(language)) {
-            LOGGER.warn("[TPS Controller] Unknown language '{}', using English", language);
-            LANG.load(Lang.DEFAULT);
+            LOGGER.warn("[TPS Controller] Unknown language '{}', using auto", language);
+            LANG.load(Lang.AUTO);
         }
         if (Files.notExists(CONFIG)) {
             saveConfig();
@@ -259,7 +279,11 @@ public class TpsController implements ModInitializer {
                 # TPS Controller configuration
                 # You can edit this file and run /tps reload, or use the /tps commands.
 
-                # Message language: a file name from the lang folder (en, ru, or your own, e.g. de -> lang/de.properties)
+                # Message language:
+                #   auto  - every player who has the mod sees messages in their own Minecraft language
+                #           (players without the mod and the console see English)
+                #   en_us, ru_ru, ... - everyone sees this language
+                #   your own: copy lang/en_us.json to e.g. lang/de_de.json, translate it and set de_de
                 language=%s
 
                 # Target TPS, from %s to %s
@@ -269,7 +293,7 @@ public class TpsController implements ModInitializer {
                 #   lag  - the server stutters like an overloaded one (rubber-banding, teleporting mobs)
                 #   slow - the game runs smoothly but slower, like slow motion
                 mode=%s
-                """.formatted(LANG.current(), format(MIN_TPS), format(MAX_TPS), format(targetTps), mode.id);
+                """.formatted(LANG.setting(), format(MIN_TPS), format(MAX_TPS), format(targetTps), mode.id);
         try {
             Files.createDirectories(DIR);
             Files.writeString(CONFIG, text, StandardCharsets.UTF_8);
