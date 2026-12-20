@@ -17,14 +17,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Java 21 — для версии 1.21.1, Java 25 — для 26.x и запуска Gradle (последняя в списке — по умолчанию)
+      # Java 25 — для мода, плагина и запуска Gradle
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: |
-            21
-            25
+          java-version: 25
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -34,13 +32,6 @@ jobs:
 
       # Каждый jar — отдельный артефакт без zip (archive: false загружает только один файл,
       # имя артефакта = имя файла)
-      - name: Upload jar (Fabric 1.21.1)
-        uses: actions/upload-artifact@v7
-        with:
-          path: build/libs/tpscontroller-fabric-1.21.1-*.jar
-          archive: false
-          if-no-files-found: error
-
       - name: Upload jar (Fabric 26.3 - 26.4.1)
         uses: actions/upload-artifact@v7
         with:

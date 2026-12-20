@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * TPS Controller for Paper.
@@ -46,6 +47,14 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     private static final float DEFAULT_TPS = 20.0f;
     private static final float MIN_TPS = 1.0f;
     private static final float MAX_TPS = 20.0f;
+    private static final int DEFAULT_JITTER = 10;
+    private static final int MAX_JITTER = 50;
+    private static final long JITTER_PERIOD_NANOS = 1_000_000_000L;
+    /** Written above jitter when an old config.yml gets the new option. */
+    private static final List<String> JITTER_COMMENT = List.of(
+            "Jitter: the TPS jumps around the target, a new value every second, in percent of the target.",
+            "10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).",
+            "0 turns it off. At 20 TPS the server always runs at a steady 20. From 0 to 50.");
     private static final String DEFAULT_LANGUAGE = "en";
     /** Written above player-lag when an old config.yml gets the new option. */
     private static final List<String> PLAYER_LAG_COMMENT = List.of(
@@ -62,10 +71,13 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     private volatile Mode mode = Mode.LAG;
     /** In lag mode, also hold back the players' packets (like a high ping). */
     private volatile boolean playerLag = true;
+    private volatile int jitter = DEFAULT_JITTER;
+    private volatile float currentTps = DEFAULT_TPS;
+    private long lastJitterNanos;
     private Map<String, String> messages = new HashMap<>();
     private String language = DEFAULT_LANGUAGE;
 
-    private final long[] tickEnds = new long[100];
+    private final long[] tickEnds = new long[20];
     private int tickCount;
 
     @Override
@@ -182,8 +194,9 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onTickEnd(ServerTickEndEvent event) {
-        if (mode == Mode.LAG && targetTps < DEFAULT_TPS) {
-            double remainingMs = 1000.0 / targetTps - event.getTickDuration();
+        updateJitter();
+        if (mode == Mode.LAG && currentTps < DEFAULT_TPS) {
+            double remainingMs = 1000.0 / currentTps - event.getTickDuration();
             if (remainingMs > 0) {
                 long nanos = (long) (remainingMs * 1_000_000.0);
                 try {
@@ -199,7 +212,46 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
 
     /** In lag mode the game speed stays at 20 and the server itself is slow; in slow mode it is the other way round. */
     private void apply() {
-        Bukkit.getServerTickManager().setTickRate(mode == Mode.SLOW ? targetTps : DEFAULT_TPS);
+        currentTps = targetTps;
+        lastJitterNanos = System.nanoTime();
+        Bukkit.getServerTickManager().setTickRate(mode == Mode.SLOW ? currentTps : DEFAULT_TPS);
+    }
+
+    private boolean jitterActive() {
+        return jitter > 0 && targetTps < DEFAULT_TPS;
+    }
+
+    private float jitterLow() {
+        return round1(Math.max(MIN_TPS, targetTps * (1 - jitter / 100f)));
+    }
+
+    private float jitterHigh() {
+        return round1(Math.min(MAX_TPS, targetTps * (1 + jitter / 100f)));
+    }
+
+    private static float round1(float value) {
+        return Math.round(value * 10f) / 10f;
+    }
+
+    /** Once a second picks a new TPS around the target (jitter). */
+    private void updateJitter() {
+        long now = System.nanoTime();
+        if (now - lastJitterNanos < JITTER_PERIOD_NANOS) {
+            return;
+        }
+        lastJitterNanos = now;
+        float next = targetTps;
+        if (jitterActive()) {
+            float low = jitterLow();
+            float high = jitterHigh();
+            next = round1(low + ThreadLocalRandom.current().nextFloat() * (high - low));
+        }
+        if (next != currentTps) {
+            currentTps = next;
+            if (mode == Mode.SLOW) {
+                Bukkit.getServerTickManager().setTickRate(next);
+            }
+        }
     }
 
     private double actualTps() {
@@ -233,6 +285,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         targetTps = Float.isNaN(saved) ? DEFAULT_TPS : Math.max(MIN_TPS, Math.min(MAX_TPS, saved));
         mode = Mode.parse(getConfig().getString("mode"));
         playerLag = getConfig().getBoolean("player-lag", true);
+        jitter = Math.max(0, Math.min(MAX_JITTER, getConfig().getInt("jitter", DEFAULT_JITTER)));
         String code = getConfig().getString("language", DEFAULT_LANGUAGE);
         if (!loadLanguage(code)) {
             getLogger().warning("Unknown language '" + code + "', using English");
@@ -247,6 +300,10 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         if (!getConfig().contains("player-lag", true)) {
             getConfig().set("player-lag", playerLag);
             getConfig().setComments("player-lag", PLAYER_LAG_COMMENT);
+        }
+        if (!getConfig().contains("jitter", true)) {
+            getConfig().set("jitter", jitter);
+            getConfig().setComments("jitter", JITTER_COMMENT);
         }
         saveConfig();
     }
@@ -349,6 +406,9 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
                         "actual", String.format(Locale.ROOT, "%.1f", actualTps()), "mode", modeName()));
                 long delay = playerDelayMillis();
                 sender.sendMessage(delay > 0 ? msg("status-player-lag", "delay", String.valueOf(delay)) : msg("status-player-lag-off"));
+                sender.sendMessage(jitterActive()
+                        ? msg("status-jitter", "jitter", String.valueOf(jitter), "low", format(jitterLow()), "high", format(jitterHigh()))
+                        : msg("status-jitter-off"));
                 sender.sendMessage(msg("status-language", "language", language));
             }
             case "set" -> {

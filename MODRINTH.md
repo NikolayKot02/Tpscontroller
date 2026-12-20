@@ -28,6 +28,7 @@ Use it for challenges and videos, to test farms and redstone at low TPS, to show
 - **Two modes:**
   - **Lag** (default): the server behaves like a truly overloaded one
   - **Slow motion**: the whole game runs smoothly but slower
+- **Jumpy TPS**: the TPS jumps around your value, e.g. 10 TPS jumps between 9 and 11, like on a real struggling server
 - **Players lag too** in lag mode: chests open late, hits land late, blocks break with a delay, like a high ping
 - `/tps` shows the current TPS to everyone; `/tps info` shows the details to admins
 - **LuckPerms** support: a permission node for every command
@@ -41,7 +42,7 @@ Use it for challenges and videos, to test farms and redstone at low TPS, to show
 | Command | What it does | Who can use it |
 |---|---|---|
 | `/tps` | Show the current server TPS | everyone |
-| `/tps info` | Target TPS, actual TPS, mode, player delay and language | operators |
+| `/tps info` | Target TPS, actual TPS, mode, player delay, jitter and language | operators |
 | `/tps set <tps>` | Set the TPS, from 1 to 20 | operators |
 | `/tps reset` | Back to the normal 20 TPS | operators |
 | `/tps mode lag` / `slow` | Switch the mode | operators |
@@ -92,6 +93,7 @@ Example: `/lp group moderator permission set tpscontroller.command.set true`
 | `tps` | the target TPS, 1 to 20 |
 | `mode` | `lag` or `slow` |
 | `player-lag` | `true` (players lag too in lag mode) or `false` |
+| `jitter` | how much the TPS jumps around the target, in percent: `10` (default) means 10 TPS jumps between 9 and 11; `0` turns it off |
 | `language` | message language |
 
 ### Languages
@@ -106,7 +108,6 @@ To add a language, copy the English file from the `lang` folder (Fabric: `en_us.
 
 | File | Platform | Minecraft | Java |
 |---|---|---|---|
-| `tpscontroller-fabric-1.21.1-<version>.jar` | Fabric + Fabric API | 1.21.1 | 21 |
 | `tpscontroller-fabric-26.3-26.4.1-<version>.jar` | Fabric + Fabric API | 26.3 – 26.4.1 | 25 |
 | `tpscontroller-paper-<version>.jar` | Paper | 26.3 – 26.4.1 | 25 |
 
@@ -116,7 +117,7 @@ To add a language, copy the English file from the `lang` folder (Fabric: `en_us.
 
 **Paper:** put the plugin into the `plugins` folder and restart the server.
 
-**Note:** on Minecraft 1.21.2 and newer, an empty server stops ticking after a while (`pause-when-empty-seconds` in `server.properties`). While nobody is online, `/tps` can show 20 even at a lower setting.
+**Note:** an empty server stops ticking after a while (`pause-when-empty-seconds` in `server.properties`). While nobody is online, `/tps` can show 20 even at a lower setting.
 
 ### Source and issues
 

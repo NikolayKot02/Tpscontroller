@@ -7,7 +7,6 @@ A Minecraft server mod/plugin: set the TPS (ticks per second) with a command and
 | File | Platform | Minecraft versions | Java |
 |---|---|---|---|
 | `tpscontroller-fabric-26.3-26.4.1-<version>.jar` | Fabric (+ Fabric API) | **26.3 – 26.4.1** | 25 |
-| `tpscontroller-fabric-1.21.1-<version>.jar` | Fabric (+ Fabric API) | 1.21.1 | 21 |
 | `tpscontroller-paper-<version>.jar` | Paper | **26.3 – 26.4.1** | 25 |
 
 The Fabric mod works on 26.3, 26.4 and 26.4.1 (one jar for all three). The Paper plugin works on Paper 26.3, 26.4 and 26.4.1. Older Paper versions refuse to load it, and on other 26.x versions it disables itself with a message in the console.
@@ -19,7 +18,7 @@ The Fabric mod works on 26.3, 26.4 and 26.4.1 (one jar for all three). The Paper
 | Command | What it does | Permission | Default |
 |---|---|---|---|
 | `/tps` | Show the current server TPS | `tpscontroller.command.tps` | everyone |
-| `/tps info` | Details: target TPS, actual TPS, mode, player delay and language | `tpscontroller.command.info` | operators |
+| `/tps info` | Details: target TPS, actual TPS, mode, player delay, jitter and language | `tpscontroller.command.info` | operators |
 | `/tps set <tps>` | Set the TPS from 1 to 20 (decimals allowed, e.g. `12.5`) | `tpscontroller.command.set` | operators |
 | `/tps reset` | Back to the default 20 TPS | `tpscontroller.command.reset` | operators |
 | `/tps mode` | Show the current mode | `tpscontroller.command.mode` | operators |
@@ -42,7 +41,6 @@ Examples:
 - Without a permissions mod/plugin, `/tps` works for everyone and the other commands need operator rights (permission level 2 on Fabric, `op` on Paper).
 - Players only see the subcommands they are allowed to use in tab completion.
 - **Paper:** works with LuckPerms and any other Bukkit permissions plugin. `tpscontroller.admin` gives all commands. The old `tpscontroller.use` permission still works and means the same as `tpscontroller.admin`.
-- **Fabric 1.21.1:** uses [fabric-permissions-api](https://github.com/lucko/fabric-permissions-api) (bundled in the mod jar), which LuckPerms for Fabric supports.
 - **Fabric 26.3 – 26.4.1:** uses Fabric API's permission API, which LuckPerms for Fabric 26.x supports.
 
 On Paper the plugin replaces the built-in `/tps` command (it only displayed the TPS; `/tps` without arguments does the same).
@@ -69,6 +67,7 @@ Config options:
 - `tps` – target TPS, from 1 to 20
 - `mode` – `lag` or `slow`
 - `player-lag` – `true` (default) or `false`: in lag mode, also delay the players' actions (see [Modes](#modes))
+- `jitter` – how much the TPS jumps around the target, in percent (default `10`, `0` = off, up to `50`). Every second the server picks a new TPS near the target: with `jitter=10`, 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5. Never above 20 or below 1; at 20 TPS the server runs at a steady 20.
 
 On Fabric, the old `config/tpscontroller.properties` from versions before 1.5.0 is migrated automatically, and the old language values `en` and `ru` become `auto`.
 
@@ -96,7 +95,7 @@ Colors use the `&a`, `&c`, `&f`, `&7`, ... codes. Lines missing from a translati
 
 ## Building
 
-Requires Java 25 (to run Gradle, and for Fabric 26.x and Paper) and Java 21 (for Fabric 1.21.1).
+Requires Java 25.
 
 ```bash
 ./gradlew build collectJars
@@ -105,7 +104,6 @@ Requires Java 25 (to run Gradle, and for Fabric 26.x and Paper) and Java 21 (for
 All jar files end up in `build/libs/`.
 
 Project layout:
-- `fabric-1.21.1/` – Fabric mod for 1.21.1 (Yarn mappings); `src/client` – the Mod Menu settings screen
 - `fabric-26.4/` – Fabric mod for 26.3 – 26.4.1, compiled against 26.3 (no mappings: the game is not obfuscated since 26.x); `src/client` – the Mod Menu settings screen
 - `paper/` – Paper plugin (compiled against the Paper 26.3 API)
 

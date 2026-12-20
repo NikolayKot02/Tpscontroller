@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class TpsController implements ModInitializer {
     public static final String MOD_ID = "tpscontroller";
@@ -35,6 +36,9 @@ public class TpsController implements ModInitializer {
     public static final float DEFAULT_TPS = 20.0f;
     public static final float MIN_TPS = 1.0f;
     public static final float MAX_TPS = 20.0f;
+    public static final int DEFAULT_JITTER = 10;
+    public static final int MAX_JITTER = 50;
+    private static final long JITTER_PERIOD_NANOS = 1_000_000_000L;
 
     private static final Path DIR = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID);
     private static final Path CONFIG = DIR.resolve("config.properties");
@@ -45,6 +49,9 @@ public class TpsController implements ModInitializer {
     private static volatile float targetTps = DEFAULT_TPS;
     private static volatile Mode mode = Mode.LAG;
     private static volatile boolean playerLag = true;
+    private static volatile int jitter = DEFAULT_JITTER;
+    private static volatile float currentTps = DEFAULT_TPS;
+    private static long lastJitterNanos;
 
     private static long tickStartNanos;
     private static final TickMeter METER = new TickMeter();
@@ -58,8 +65,9 @@ public class TpsController implements ModInitializer {
 
         ServerTickEvents.START_SERVER_TICK.register(server -> tickStartNanos = System.nanoTime());
         ServerTickEvents.END_SERVER_TICK.register(server -> {
+            updateJitter(server);
             if (mode == Mode.LAG) {
-                sleepRestOfTick(tickStartNanos, targetTps);
+                sleepRestOfTick(tickStartNanos, currentTps);
             }
             METER.onTick();
         });
@@ -142,6 +150,7 @@ public class TpsController implements ModInitializer {
         reply(ctx, message("status", format(targetTps), String.format(Locale.ROOT, "%.1f", METER.tps()), modeName()), false);
         long delay = playerDelayMillis();
         reply(ctx, delay > 0 ? message("status.player_lag", String.valueOf(delay)) : message("status.player_lag.off"), false);
+        reply(ctx, jitterActive() ? message("status.jitter", String.valueOf(jitter), format(jitterLow()), format(jitterHigh())) : message("status.jitter.off"), false);
         reply(ctx, message("status.language", languageName()), false);
         return (int) targetTps;
     }
@@ -248,7 +257,45 @@ public class TpsController implements ModInitializer {
     }
 
     private static void apply(MinecraftServer server) {
-        server.tickRateManager().setTickRate(mode == Mode.SLOW ? targetTps : DEFAULT_TPS);
+        currentTps = targetTps;
+        lastJitterNanos = System.nanoTime();
+        server.tickRateManager().setTickRate(mode == Mode.SLOW ? currentTps : DEFAULT_TPS);
+    }
+
+    private static boolean jitterActive() {
+        return jitter > 0 && targetTps < DEFAULT_TPS;
+    }
+
+    private static float jitterLow() {
+        return round1(Math.max(MIN_TPS, targetTps * (1 - jitter / 100f)));
+    }
+
+    private static float jitterHigh() {
+        return round1(Math.min(MAX_TPS, targetTps * (1 + jitter / 100f)));
+    }
+
+    private static float round1(float value) {
+        return Math.round(value * 10f) / 10f;
+    }
+
+    private static void updateJitter(MinecraftServer server) {
+        long now = System.nanoTime();
+        if (now - lastJitterNanos < JITTER_PERIOD_NANOS) {
+            return;
+        }
+        lastJitterNanos = now;
+        float next = targetTps;
+        if (jitterActive()) {
+            float low = jitterLow();
+            float high = jitterHigh();
+            next = round1(low + ThreadLocalRandom.current().nextFloat() * (high - low));
+        }
+        if (next != currentTps) {
+            currentTps = next;
+            if (mode == Mode.SLOW) {
+                server.tickRateManager().setTickRate(next);
+            }
+        }
     }
 
     private static String format(float tps) {
@@ -273,6 +320,12 @@ public class TpsController implements ModInitializer {
         }
         mode = Mode.parse(props.getProperty("mode"));
         playerLag = !"false".equalsIgnoreCase(props.getProperty("player-lag", "true").trim());
+        try {
+            int value = Integer.parseInt(props.getProperty("jitter", String.valueOf(DEFAULT_JITTER)).trim().replace("%", ""));
+            jitter = Math.max(0, Math.min(MAX_JITTER, value));
+        } catch (NumberFormatException e) {
+            jitter = DEFAULT_JITTER;
+        }
         String language = props.getProperty("language", Lang.AUTO);
         if (!LANG.load(language)) {
             LOGGER.warn("[TPS Controller] Unknown language '{}', using auto", language);
@@ -309,7 +362,12 @@ public class TpsController implements ModInitializer {
                 #   true  - players lag too
                 #   false - only the world lags (mobs, redstone, plants), players act at once
                 player-lag=%s
-                """.formatted(LANG.setting(), format(MIN_TPS), format(MAX_TPS), format(targetTps), mode.id, playerLag);
+
+                # Jitter: the TPS jumps around the target, a new value every second, in percent of the target.
+                # 10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).
+                # 0 turns it off. At 20 TPS the server always runs at a steady 20. From 0 to %s.
+                jitter=%s
+                """.formatted(LANG.setting(), format(MIN_TPS), format(MAX_TPS), format(targetTps), mode.id, playerLag, MAX_JITTER, jitter);
         try {
             Files.createDirectories(DIR);
             Files.writeString(CONFIG, text, StandardCharsets.UTF_8);
@@ -370,7 +428,7 @@ public class TpsController implements ModInitializer {
     }
 
     static final class TickMeter {
-        private final long[] ends = new long[100];
+        private final long[] ends = new long[20];
         private int count;
 
         synchronized void onTick() {
