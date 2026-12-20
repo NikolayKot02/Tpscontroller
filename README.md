@@ -1,104 +1,107 @@
 # TPS Controller
 
-Мод/плагин для Minecraft-сервера: командой задаёте TPS (тиков в секунду), и сервер начинает работать с такой скоростью.
+A Minecraft server mod/plugin: set the TPS (ticks per second) with a command and the server runs at that speed.
 
-## Сборки
+## Downloads
 
-| Файл | Платформа | Версии Minecraft | Java |
+| File | Platform | Minecraft versions | Java |
 |---|---|---|---|
-| `tpscontroller-fabric-26.4-<версия>.jar` | Fabric (+ Fabric API) | 26.4.x | 25 |
-| `tpscontroller-fabric-1.21.1-<версия>.jar` | Fabric (+ Fabric API) | 1.21.1 | 21 |
-| `tpscontroller-paper-<версия>.jar` | Paper | **26.4 – 26.4.1** | 25 |
+| `tpscontroller-fabric-26.4-<version>.jar` | Fabric (+ Fabric API) | 26.4.x | 25 |
+| `tpscontroller-fabric-1.21.1-<version>.jar` | Fabric (+ Fabric API) | 1.21.1 | 21 |
+| `tpscontroller-paper-<version>.jar` | Paper | **26.4 – 26.4.1** | 25 |
 
-Paper-плагин работает на Paper 26.4 и 26.4.1. Старые версии Paper его не загрузят, а на других версиях 26.x он выключится с сообщением в консоли.
+The Paper plugin works on Paper 26.4 and 26.4.1. Older Paper versions refuse to load it, and on other 26.x versions it disables itself with a message in the console.
 
-## Команды
+## Commands
 
-Нужны права оператора (`/op <ник>`), на Paper — право `tpscontroller.use` (по умолчанию у операторов).
+Requires operator permissions (`/op <name>`); on Paper, the `tpscontroller.use` permission (given to operators by default).
 
-| Команда | Что делает |
+| Command | What it does |
 |---|---|
-| `/tps` | Показать целевой и фактический TPS сервера |
-| `/tps set <tps>` | Установить TPS от 1 до 20 (можно дробное, например `12.5`) |
-| `/tps reset` | Вернуть стандартные 20 TPS |
-| `/tps mode` | Показать текущий режим |
-| `/tps mode lag` | Режим «лаги» (по умолчанию) |
-| `/tps mode slow` | Режим «замедление» |
-| `/tps lang` | Показать текущий язык и доступные языки |
-| `/tps lang <язык>` | Сменить язык сообщений, например `/tps lang ru` |
-| `/tps reload` | Перечитать конфиг и файлы языков после ручной правки |
+| `/tps` | Show the target and actual server TPS |
+| `/tps set <tps>` | Set the TPS from 1 to 20 (decimals allowed, e.g. `12.5`) |
+| `/tps reset` | Back to the default 20 TPS |
+| `/tps mode` | Show the current mode |
+| `/tps mode lag` | "Lag" mode (default) |
+| `/tps mode slow` | "Slow motion" mode |
+| `/tps lang` | Show the current language and the available ones |
+| `/tps lang <language>` | Change the message language, e.g. `/tps lang ru_ru` (Fabric) or `/tps lang ru` (Paper) |
+| `/tps reload` | Reload the config and language files after editing them by hand |
 
-На Paper плагин заменяет встроенную команду `/tps` (она только показывала TPS; `/tps` без аргументов делает то же самое).
+On Paper the plugin replaces the built-in `/tps` command (it only displayed the TPS; `/tps` without arguments does the same).
 
-Максимум — 20 TPS (обычная скорость игры), выше поставить нельзя. Если в настройках сохранено значение больше 20 (из старой версии), при запуске оно будет снижено до 20.
+The maximum is 20 TPS (normal game speed); you can't go higher. If a saved value above 20 is found (from an older version), it is lowered to 20 on startup.
 
-## Режимы
+## Modes
 
-- **Лаги (`lag`, по умолчанию)** — сервер ведёт себя как перегруженный. Каждый тик специально длится дольше, а игроки об этом не знают: появляются откаты при ходьбе, мобы двигаются рывками и телепортируются, сломанные блоки появляются обратно, в консоли пишется `Can't keep up! Is the server overloaded?`.
-- **Замедление (`slow`)** — используется встроенная в Minecraft смена скорости (как `/tick rate`). Сервер сообщает игрокам новый TPS, и игра плавно идёт медленнее, как замедленная съёмка, без рывков.
+- **Lag (`lag`, default)** – the server behaves like an overloaded one. Every tick is made artificially longer while players don't know about it: rubber-banding when walking, mobs stutter and teleport, broken blocks come back, and the console prints `Can't keep up! Is the server overloaded?`.
+- **Slow motion (`slow`)** – uses Minecraft's built-in tick rate (like `/tick rate`). The server tells players the new TPS and the game runs smoothly but slower, like slow motion, without stuttering.
 
-## Конфиг
+## Config
 
-Все настройки хранятся в конфиге и сохраняются после перезапуска. Конфиг можно править вручную и применить командой `/tps reload`, или менять командами.
+All settings are stored in the config and kept across restarts. You can edit the config by hand and apply it with `/tps reload`, or change settings with commands.
 
 | | Fabric | Paper |
 |---|---|---|
-| Конфиг | `config/tpscontroller/config.properties` | `plugins/TpsController/config.yml` |
-| Языки | `config/tpscontroller/lang/*.json` | `plugins/TpsController/lang/*.yml` |
+| Config | `config/tpscontroller/config.properties` | `plugins/TpsController/config.yml` |
+| Languages | `config/tpscontroller/lang/*.json` | `plugins/TpsController/lang/*.yml` |
 
-Параметры конфига:
-- `language` — язык сообщений (Fabric: по умолчанию `auto` — язык игры; Paper: по умолчанию `en`)
-- `tps` — целевой TPS, от 1 до 20
-- `mode` — `lag` или `slow`
+Config options:
+- `language` – message language (Fabric: `auto` by default, i.e. the game language; Paper: `en` by default)
+- `tps` – target TPS, from 1 to 20
+- `mode` – `lag` or `slow`
 
-На Fabric старый конфиг `config/tpscontroller.properties` из версий до 1.5.0 переносится автоматически, а старые значения языка `en` и `ru` превращаются в `auto`.
+On Fabric, the old `config/tpscontroller.properties` from versions before 1.5.0 is migrated automatically, and the old language values `en` and `ru` become `auto`.
 
 ## Mod Menu (Fabric)
 
-Fabric-мод поддерживает [Mod Menu](https://modrinth.com/mod/modmenu): в списке модов у TPS Controller есть иконка, описание и кнопка настроек. В настройках можно выбрать TPS (ползунок от 1 до 20), режим и язык. Нажмите «Done», и настройки сохранятся в конфиг. Если открыт мир в одиночной игре, они применяются сразу.
+The Fabric mod supports [Mod Menu](https://modrinth.com/mod/modmenu): TPS Controller has an icon, a description and a settings button in the mod list. The settings screen lets you pick the TPS (a slider from 1 to 20), the mode and the language. Press "Done" to save the settings to the config. If a singleplayer world is open, they apply right away.
 
-Mod Menu необязателен: без него мод работает как раньше. На сервере используйте команды `/tps`.
+Mod Menu is optional: without it the mod works as before. On a server, use the `/tps` commands.
 
-## Языки
+## Languages
 
-**Fabric.** По умолчанию в конфиге стоит `language=auto`: каждый игрок, у которого установлен мод, видит сообщения на том языке, который выбран у него в Minecraft. Игроки без мода и консоль сервера видят английский. Встроены английский (`en_us`) и русский (`ru_ru`). Чтобы всем показывать один язык, укажите его код: `language=ru_ru` или `/tps lang ru_ru`. Вернуть автоматический выбор: `/tps lang auto`.
+**Fabric.** The config has `language=auto` by default: every player who has the mod installed sees messages in the language selected in their Minecraft. Players without the mod and the server console see English. English (`en_us`) and Russian (`ru_ru`) are built in. To show one language to everyone, set its code: `language=ru_ru` or `/tps lang ru_ru`. To go back to automatic: `/tps lang auto`.
 
-Свой язык для Fabric: скопируйте `config/tpscontroller/lang/en_us.json` в файл с кодом языка, например `de_de.json`, переведите тексты и выполните `/tps lang de_de`. Такой язык показывается всем игрокам (автоматически по языку игры работают только встроенные).
+Custom language on Fabric: copy `config/tpscontroller/lang/en_us.json` to a file named after the language code, e.g. `de_de.json`, translate the texts and run `/tps lang de_de`. A custom language is shown to all players (only the built-in languages follow each player's game language).
 
-**Paper.** По умолчанию все сообщения на английском. Встроены английский (`en`) и русский (`ru`). Язык выбирается в конфиге (`language: ru`) или командой `/tps lang ru`. Свой язык: скопируйте `lang/en.yml` в файл, например `lang/de.yml`, переведите и выполните `/tps lang de`.
+**Paper.** All messages are in English by default. English (`en`) and Russian (`ru`) are built in. Choose the language in the config (`language: ru`) or with `/tps lang ru`. Custom language: copy `lang/en.yml` to e.g. `lang/de.yml`, translate it and run `/tps lang de`.
 
-Цвета задаются кодами `&a`, `&c`, `&f`, `&7` и т. д. Строки, которых нет в файле перевода, показываются на английском.
+Colors use the `&a`, `&c`, `&f`, `&7`, ... codes. Lines missing from a translation file are shown in English.
 
-## Установка
+## Installation
 
-**Fabric:** установите [Fabric Loader](https://fabricmc.net/use/) для своей версии, положите в папку `mods` jar мода нужной версии и [Fabric API](https://modrinth.com/mod/fabric-api). Мод нужен только на сервере (в одиночной игре тоже работает, с включёнными читами).
+**Fabric:** install [Fabric Loader](https://fabricmc.net/use/) for your version and put the mod jar for that version and [Fabric API](https://modrinth.com/mod/fabric-api) into the `mods` folder. The mod is only needed on the server (it also works in singleplayer, with cheats enabled).
 
-**Paper:** положите `tpscontroller-paper-<версия>.jar` в папку `plugins` и перезапустите сервер.
+**Paper:** put `tpscontroller-paper-<version>.jar` into the `plugins` folder and restart the server.
 
-## Сборка
+## Building
 
-Нужна Java 25 (для запуска Gradle, Fabric 26.4 и Paper) и Java 21 (для Fabric 1.21.1).
+Requires Java 25 (to run Gradle, and for Fabric 26.4 and Paper) and Java 21 (for Fabric 1.21.1).
 
 ```bash
 ./gradlew build collectJars
 ```
 
-Все готовые jar-файлы окажутся в `build/libs/`.
+All jar files end up in `build/libs/`.
 
-Структура:
-- `fabric-1.21.1/` — Fabric-мод для 1.21.1 (маппинги Yarn); `src/client` — экран настроек для Mod Menu
-- `fabric-26.4/` — Fabric-мод для 26.4 (без маппингов: с 26.x игра не обфусцирована); `src/client` — экран настроек для Mod Menu
-- `paper/` — Paper-плагин (компилируется против API Paper 26.4)
+Project layout:
+- `fabric-1.21.1/` – Fabric mod for 1.21.1 (Yarn mappings); `src/client` – the Mod Menu settings screen
+- `fabric-26.4/` – Fabric mod for 26.4 (no mappings: the game is not obfuscated since 26.x); `src/client` – the Mod Menu settings screen
+- `paper/` – Paper plugin (compiled against the Paper 26.4 API)
 
-### Сборка через GitHub Actions
+### Building with GitHub Actions
 
-Сборка запускается автоматически при каждом пуше и pull request (файл `.github/workflows/build.yml`). Запустить вручную: вкладка **Actions** → **Build** → **Run workflow**.
+A build runs automatically on every push and pull request (`.github/workflows/build.yml`). To run it manually: **Actions** tab → **Build** → **Run workflow**.
 
-Готовые jar-файлы скачиваются со страницы запуска, раздел **Artifacts** → `tpscontroller`.
+Download the jar files from the run page, under **Artifacts** → `tpscontroller`.
 
-Чтобы выпустить релиз с jar-файлами, запушьте тег:
+To publish a release with the jar files, push a tag:
 
 ```bash
-git tag v1.2.0
-git push origin v1.2.0
+git tag v1.7.0
+```
+
+```bash
+git push origin v1.7.0
 ```
