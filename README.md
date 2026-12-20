@@ -113,7 +113,7 @@ Project layout:
 
 A build runs automatically on every push and pull request (`.github/workflows/build.yml`). To run it manually: **Actions** tab → **Build** → **Run workflow**.
 
-Download the jar files from the run page, under **Artifacts** → `tpscontroller`.
+Download the jar files from the run page, under **Artifacts**: each jar is a separate artifact (e.g. `tpscontroller-paper-<version>.jar`) and downloads as a plain `.jar`, not a zip.
 
 To publish a release with the jar files, push a tag:
 
