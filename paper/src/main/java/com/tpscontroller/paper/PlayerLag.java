@@ -8,34 +8,18 @@ import io.netty.util.ReferenceCountUtil;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
-/**
- * Player lag: holds back the packets a player sends to the server, like a high ping.
- * <p>
- * Slowing down the server tick alone makes mobs and machines lag, but the server still answers players
- * within one tick, so chests open, hits land and chat arrives almost at once. This handler sits in the
- * player's network pipeline right before the game's packet handler and passes every packet on only after
- * the delay. The order of the packets is kept.
- * <p>
- * It uses only Netty and reflection by field type, so the same code works on every platform and version.
- */
 public final class PlayerLag {
     private static final String NAME = "tpscontroller_lag";
-    /** The game's own packet handler in the pipeline (the same name in every version). */
     private static final String GAME_HANDLER = "packet_handler";
 
     private PlayerLag() {
     }
 
-    /**
-     * Adds the delay to a player's connection.
-     *
-     * @param listener the player's packet listener (ServerGamePacketListenerImpl / ServerPlayNetworkHandler)
-     * @param delayMillis the current delay, asked again for every packet
-     * @return false if the connection could not be found
-     */
     public static boolean install(Object listener, LongSupplier delayMillis) {
         Channel channel = findChannel(listener);
         if (channel == null) {
@@ -50,7 +34,6 @@ public final class PlayerLag {
         return true;
     }
 
-    /** Takes the delay off a player's connection again (packets already held back still arrive). */
     public static void uninstall(Object listener) {
         Channel channel = findChannel(listener);
         if (channel != null) {
@@ -62,7 +45,6 @@ public final class PlayerLag {
         }
     }
 
-    /** Finds the Netty channel: listener -> connection -> channel, by field types only. */
     static Channel findChannel(Object listener) {
         for (Class<?> type = listener.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
             for (Field field : type.getDeclaredFields()) {
@@ -87,7 +69,6 @@ public final class PlayerLag {
                         }
                     }
                 } catch (ReflectiveOperationException | RuntimeException ignored) {
-                    // not this field
                 }
             }
         }
@@ -108,11 +89,10 @@ public final class PlayerLag {
         return null;
     }
 
-    /** Passes incoming packets on after the delay, in the same order. One per connection. */
     private static final class Delay extends ChannelInboundHandlerAdapter {
         private final LongSupplier delayMillis;
-        /** When the last held packet is due; only used on the channel's own thread. */
-        private long lastDue;
+        private final ArrayDeque<Held> queue = new ArrayDeque<>();
+        private ScheduledFuture<?> drain;
 
         Delay(LongSupplier delayMillis) {
             this.delayMillis = delayMillis;
@@ -120,22 +100,74 @@ public final class PlayerLag {
 
         @Override
         public void channelRead(ChannelHandlerContext ctx, Object msg) {
-            long now = System.nanoTime();
             long delay = Math.max(0L, delayMillis.getAsLong()) * 1_000_000L;
-            if (delay == 0 && lastDue <= now) {
+            if (delay == 0 && queue.isEmpty()) {
                 ctx.fireChannelRead(msg);
                 return;
             }
-            // Never earlier than the packet before it, even if the delay just got shorter.
-            long due = Math.max(now + delay, lastDue);
-            lastDue = due;
-            ctx.executor().schedule(() -> {
+            long due = System.nanoTime() + delay;
+            Held last = queue.peekLast();
+            if (last != null && last.due > due) {
+                due = last.due;
+            }
+            queue.addLast(new Held(msg, due));
+            if (drain == null) {
+                schedule(ctx);
+            }
+        }
+
+        private void schedule(ChannelHandlerContext ctx) {
+            Held first = queue.peekFirst();
+            if (first == null) {
+                drain = null;
+                return;
+            }
+            long wait = Math.max(0L, first.due - System.nanoTime());
+            drain = ctx.executor().schedule(() -> release(ctx), wait, TimeUnit.NANOSECONDS);
+        }
+
+        private void release(ChannelHandlerContext ctx) {
+            long now = System.nanoTime();
+            while (!queue.isEmpty() && queue.peekFirst().due <= now) {
+                Object msg = queue.pollFirst().msg;
                 if (ctx.channel().isActive()) {
                     ctx.fireChannelRead(msg);
                 } else {
                     ReferenceCountUtil.release(msg);
                 }
-            }, due - now, TimeUnit.NANOSECONDS);
+            }
+            schedule(ctx);
+        }
+
+        @Override
+        public void handlerRemoved(ChannelHandlerContext ctx) {
+            if (drain != null) {
+                drain.cancel(false);
+                drain = null;
+            }
+            while (!queue.isEmpty()) {
+                Object msg = queue.pollFirst().msg;
+                if (ctx.channel().isActive()) {
+                    ctx.fireChannelRead(msg);
+                } else {
+                    ReferenceCountUtil.release(msg);
+                }
+            }
+        }
+
+        @Override
+        public void channelInactive(ChannelHandlerContext ctx) throws Exception {
+            if (drain != null) {
+                drain.cancel(false);
+                drain = null;
+            }
+            while (!queue.isEmpty()) {
+                ReferenceCountUtil.release(queue.pollFirst().msg);
+            }
+            super.channelInactive(ctx);
+        }
+
+        private record Held(Object msg, long due) {
         }
     }
 }

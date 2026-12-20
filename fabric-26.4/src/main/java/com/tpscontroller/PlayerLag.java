@@ -8,6 +8,8 @@ import io.netty.util.ReferenceCountUtil;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
@@ -89,7 +91,8 @@ public final class PlayerLag {
 
     private static final class Delay extends ChannelInboundHandlerAdapter {
         private final LongSupplier delayMillis;
-        private long lastDue;
+        private final ArrayDeque<Held> queue = new ArrayDeque<>();
+        private ScheduledFuture<?> drain;
 
         Delay(LongSupplier delayMillis) {
             this.delayMillis = delayMillis;
@@ -97,21 +100,74 @@ public final class PlayerLag {
 
         @Override
         public void channelRead(ChannelHandlerContext ctx, Object msg) {
-            long now = System.nanoTime();
             long delay = Math.max(0L, delayMillis.getAsLong()) * 1_000_000L;
-            if (delay == 0 && lastDue <= now) {
+            if (delay == 0 && queue.isEmpty()) {
                 ctx.fireChannelRead(msg);
                 return;
             }
-            long due = Math.max(now + delay, lastDue);
-            lastDue = due;
-            ctx.executor().schedule(() -> {
+            long due = System.nanoTime() + delay;
+            Held last = queue.peekLast();
+            if (last != null && last.due > due) {
+                due = last.due;
+            }
+            queue.addLast(new Held(msg, due));
+            if (drain == null) {
+                schedule(ctx);
+            }
+        }
+
+        private void schedule(ChannelHandlerContext ctx) {
+            Held first = queue.peekFirst();
+            if (first == null) {
+                drain = null;
+                return;
+            }
+            long wait = Math.max(0L, first.due - System.nanoTime());
+            drain = ctx.executor().schedule(() -> release(ctx), wait, TimeUnit.NANOSECONDS);
+        }
+
+        private void release(ChannelHandlerContext ctx) {
+            long now = System.nanoTime();
+            while (!queue.isEmpty() && queue.peekFirst().due <= now) {
+                Object msg = queue.pollFirst().msg;
                 if (ctx.channel().isActive()) {
                     ctx.fireChannelRead(msg);
                 } else {
                     ReferenceCountUtil.release(msg);
                 }
-            }, due - now, TimeUnit.NANOSECONDS);
+            }
+            schedule(ctx);
+        }
+
+        @Override
+        public void handlerRemoved(ChannelHandlerContext ctx) {
+            if (drain != null) {
+                drain.cancel(false);
+                drain = null;
+            }
+            while (!queue.isEmpty()) {
+                Object msg = queue.pollFirst().msg;
+                if (ctx.channel().isActive()) {
+                    ctx.fireChannelRead(msg);
+                } else {
+                    ReferenceCountUtil.release(msg);
+                }
+            }
+        }
+
+        @Override
+        public void channelInactive(ChannelHandlerContext ctx) throws Exception {
+            if (drain != null) {
+                drain.cancel(false);
+                drain = null;
+            }
+            while (!queue.isEmpty()) {
+                ReferenceCountUtil.release(queue.pollFirst().msg);
+            }
+            super.channelInactive(ctx);
+        }
+
+        private record Held(Object msg, long due) {
         }
     }
 }
