@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
+import me.lucko.fabric.api.permissions.v0.Permissions;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
@@ -27,12 +28,14 @@ import java.util.Properties;
 /**
  * TPS Controller: the /tps command sets the server TPS.
  *
- * /tps                  - show TPS and mode
+ * /tps                  - show TPS and mode (everyone)
  * /tps set <tps>        - set TPS (1..20)
  * /tps reset            - back to the default 20 TPS
  * /tps mode lag|slow    - lag (like an overloaded server) or smooth slow motion
  * /tps lang <language>  - change the message language
  * /tps reload           - reload the config and language files
+ *
+ * All commands except /tps need operator rights or the matching permission node (LuckPerms).
  *
  * Settings: config/tpscontroller/config.properties, custom languages: config/tpscontroller/lang/
  */
@@ -82,20 +85,45 @@ public class TpsController implements ModInitializer {
         });
     }
 
+    /**
+     * Permission nodes (work with LuckPerms and any other permissions mod via fabric-permissions-api).
+     * Without a permissions mod: /tps is available to everyone, everything else to operators.
+     */
+    public static final String PERM_SHOW = "tpscontroller.command.tps";
+    public static final String PERM_SET = "tpscontroller.command.set";
+    public static final String PERM_RESET = "tpscontroller.command.reset";
+    public static final String PERM_MODE = "tpscontroller.command.mode";
+    public static final String PERM_LANG = "tpscontroller.command.lang";
+    public static final String PERM_RELOAD = "tpscontroller.command.reload";
+    /** Operator level needed for admin commands when no permissions mod is installed. */
+    private static final int ADMIN_LEVEL = 2;
+
+    private static boolean everyone(ServerCommandSource source, String node) {
+        return Permissions.check(source, node, true);
+    }
+
+    private static boolean admin(ServerCommandSource source, String node) {
+        return Permissions.check(source, node, ADMIN_LEVEL);
+    }
+
     private static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
         dispatcher.register(CommandManager.literal("tps")
-                .requires(source -> source.hasPermissionLevel(2))
+                .requires(source -> everyone(source, PERM_SHOW))
                 .executes(TpsController::show)
                 .then(CommandManager.literal("set")
+                        .requires(source -> admin(source, PERM_SET))
                         .then(CommandManager.argument("tps", FloatArgumentType.floatArg(MIN_TPS, MAX_TPS))
                                 .executes(ctx -> setTps(ctx, FloatArgumentType.getFloat(ctx, "tps")))))
                 .then(CommandManager.literal("reset")
+                        .requires(source -> admin(source, PERM_RESET))
                         .executes(ctx -> setTps(ctx, DEFAULT_TPS)))
                 .then(CommandManager.literal("mode")
+                        .requires(source -> admin(source, PERM_MODE))
                         .executes(TpsController::showMode)
                         .then(CommandManager.literal("lag").executes(ctx -> setMode(ctx, Mode.LAG)))
                         .then(CommandManager.literal("slow").executes(ctx -> setMode(ctx, Mode.SLOW))))
                 .then(CommandManager.literal("lang")
+                        .requires(source -> admin(source, PERM_LANG))
                         .executes(TpsController::showLanguage)
                         .then(CommandManager.argument("language", StringArgumentType.word())
                                 .suggests((ctx, builder) -> {
@@ -109,6 +137,7 @@ public class TpsController implements ModInitializer {
                                 })
                                 .executes(ctx -> setLanguage(ctx, StringArgumentType.getString(ctx, "language")))))
                 .then(CommandManager.literal("reload")
+                        .requires(source -> admin(source, PERM_RELOAD))
                         .executes(TpsController::reload)));
     }
 

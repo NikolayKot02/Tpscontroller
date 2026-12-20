@@ -35,6 +35,9 @@ import java.util.TreeSet;
  * /tps lang <language>  - change the message language
  * /tps reload           - reload config.yml and language files
  *
+ * /tps is available to everyone (tpscontroller.command.tps); every other command needs
+ * tpscontroller.command.<name> (operators by default; manage with LuckPerms or any permissions plugin).
+ *
  * Settings: plugins/TpsController/config.yml, languages: plugins/TpsController/lang/
  */
 public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor, Listener {
@@ -43,6 +46,8 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     private static final float MAX_TPS = 20.0f;
     private static final String DEFAULT_LANGUAGE = "en";
     private static final String[] BUILTIN_LANGUAGES = {"en", "ru"};
+    /** Subcommands; each needs tpscontroller.command.<name> (operators by default, LuckPerms-friendly). */
+    private static final List<String> SUBCOMMANDS = List.of("set", "reset", "mode", "lang", "reload");
 
     private volatile float targetTps = DEFAULT_TPS;
     private volatile Mode mode = Mode.LAG;
@@ -255,7 +260,15 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
                     "actual", String.format(Locale.ROOT, "%.1f", actualTps()), "mode", modeName()));
             return true;
         }
-        switch (args[0].toLowerCase(Locale.ROOT)) {
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("language")) {
+            sub = "lang";
+        }
+        if (SUBCOMMANDS.contains(sub) && !sender.hasPermission("tpscontroller.command." + sub)) {
+            sender.sendMessage(msg("no-permission"));
+            return true;
+        }
+        switch (sub) {
             case "set" -> {
                 if (args.length < 2) {
                     sender.sendMessage(msg("usage-set", "label", label, "min", format(MIN_TPS), "max", format(MAX_TPS)));
@@ -296,7 +309,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
                 sender.sendMessage(msg("mode-current", "mode", modeName(), "description", modeDescription()));
                 getLogger().info(plain("log-mode-set", "sender", sender.getName(), "mode", modeName()));
             }
-            case "lang", "language" -> {
+            case "lang" -> {
                 if (args.length < 2) {
                     sender.sendMessage(msg("language-current", "language", language,
                             "available", String.join(", ", availableLanguages())));
@@ -332,8 +345,10 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> options = List.of();
         if (args.length == 1) {
-            options = List.of("set", "reset", "mode", "lang", "reload");
-        } else if (args.length == 2) {
+            options = SUBCOMMANDS.stream()
+                    .filter(sub -> sender.hasPermission("tpscontroller.command." + sub))
+                    .toList();
+        } else if (args.length == 2 && sender.hasPermission("tpscontroller.command." + args[0].toLowerCase(Locale.ROOT))) {
             options = switch (args[0].toLowerCase(Locale.ROOT)) {
                 case "set" -> List.of("1", "5", "10", "15", "20");
                 case "mode" -> List.of("lag", "slow");

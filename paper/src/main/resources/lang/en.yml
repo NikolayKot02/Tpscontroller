@@ -5,6 +5,8 @@
 status: "&aTarget TPS: &f{target} &7| &aActual: &f{actual} &7| &aMode: &f{mode}"
 tps-set: "&aServer TPS set to &f{tps} &7(mode: {mode})"
 
+no-permission: "&cYou don't have permission to use this command."
+
 usage: "&cUsage: /{label} [set <tps> | reset | mode <lag|slow> | lang <language> | reload]"
 usage-set: "&cUsage: /{label} set <{min}-{max}>"
 not-a-number: "&cNot a number: {value}"

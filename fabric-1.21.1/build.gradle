@@ -26,6 +26,9 @@ dependencies {
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    // Permission checks for LuckPerms and other permissions mods; bundled inside the mod jar
+    modImplementation("me.lucko:fabric-permissions-api:${project.permissions_api_version}") { transitive = false }
+    include "me.lucko:fabric-permissions-api:${project.permissions_api_version}"
     // Mod Menu is optional: compile against it, add it to the dev client only
     modCompileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
     modLocalRuntime "com.terraformersmc:modmenu:${project.modmenu_version}"

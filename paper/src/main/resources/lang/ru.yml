@@ -5,6 +5,8 @@
 status: "&aЦелевой TPS: &f{target} &7| &aФактический: &f{actual} &7| &aРежим: &f{mode}"
 tps-set: "&aTPS сервера установлен на &f{tps} &7(режим: {mode})"
 
+no-permission: "&cУ вас нет прав на эту команду."
+
 usage: "&cИспользование: /{label} [set <tps> | reset | mode <lag|slow> | lang <язык> | reload]"
 usage-set: "&cИспользование: /{label} set <{min}-{max}>"
 not-a-number: "&cЭто не число: {value}"

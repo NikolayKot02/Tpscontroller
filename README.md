@@ -14,19 +14,35 @@ The Paper plugin works on Paper 26.4 and 26.4.1. Older Paper versions refuse to 
 
 ## Commands
 
-Requires operator permissions (`/op <name>`); on Paper, the `tpscontroller.use` permission (given to operators by default).
+`/tps` is available to everyone. All other commands are for admins: operators by default, or anyone you give the permission to with [LuckPerms](https://luckperms.net/) (or any other permissions mod/plugin).
 
-| Command | What it does |
-|---|---|
-| `/tps` | Show the target and actual server TPS |
-| `/tps set <tps>` | Set the TPS from 1 to 20 (decimals allowed, e.g. `12.5`) |
-| `/tps reset` | Back to the default 20 TPS |
-| `/tps mode` | Show the current mode |
-| `/tps mode lag` | "Lag" mode (default) |
-| `/tps mode slow` | "Slow motion" mode |
-| `/tps lang` | Show the current language and the available ones |
-| `/tps lang <language>` | Change the message language, e.g. `/tps lang ru_ru` (Fabric) or `/tps lang ru` (Paper) |
-| `/tps reload` | Reload the config and language files after editing them by hand |
+| Command | What it does | Permission | Default |
+|---|---|---|---|
+| `/tps` | Show the target and actual server TPS | `tpscontroller.command.tps` | everyone |
+| `/tps set <tps>` | Set the TPS from 1 to 20 (decimals allowed, e.g. `12.5`) | `tpscontroller.command.set` | operators |
+| `/tps reset` | Back to the default 20 TPS | `tpscontroller.command.reset` | operators |
+| `/tps mode` | Show the current mode | `tpscontroller.command.mode` | operators |
+| `/tps mode lag` | "Lag" mode (default) | `tpscontroller.command.mode` | operators |
+| `/tps mode slow` | "Slow motion" mode | `tpscontroller.command.mode` | operators |
+| `/tps lang` | Show the current language and the available ones | `tpscontroller.command.lang` | operators |
+| `/tps lang <language>` | Change the message language, e.g. `/tps lang ru_ru` (Fabric) or `/tps lang ru` (Paper) | `tpscontroller.command.lang` | operators |
+| `/tps reload` | Reload the config and language files after editing them by hand | `tpscontroller.command.reload` | operators |
+
+## Permissions (LuckPerms)
+
+Examples:
+
+```
+/lp group moderator permission set tpscontroller.command.set true
+/lp group admin permission set tpscontroller.* true
+/lp group default permission set tpscontroller.command.tps false
+```
+
+- Without a permissions mod/plugin, `/tps` works for everyone and the other commands need operator rights (permission level 2 on Fabric, `op` on Paper).
+- Players only see the subcommands they are allowed to use in tab completion.
+- **Paper:** works with LuckPerms and any other Bukkit permissions plugin. `tpscontroller.admin` gives all commands. The old `tpscontroller.use` permission still works and means the same as `tpscontroller.admin`.
+- **Fabric 1.21.1:** uses [fabric-permissions-api](https://github.com/lucko/fabric-permissions-api) (bundled in the mod jar), which LuckPerms for Fabric supports.
+- **Fabric 26.4:** uses Fabric API's permission API, which LuckPerms for Fabric 26.x supports.
 
 On Paper the plugin replaces the built-in `/tps` command (it only displayed the TPS; `/tps` without arguments does the same).
 
