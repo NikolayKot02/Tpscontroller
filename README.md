@@ -57,6 +57,8 @@ The maximum is 20 TPS (normal game speed); you can't go higher. If a saved value
 
 All settings are stored in the config and kept across restarts. You can edit the config by hand and apply it with `/tps reload`, or change settings with commands.
 
+When you update the mod/plugin, new options are added to your config and new texts to your language files automatically (at server start and on `/tps reload`). What you already changed stays as it is. Your own languages get the new texts in English, so you can see what to translate.
+
 | | Fabric | Paper |
 |---|---|---|
 | Config | `config/tpscontroller/config.properties` | `plugins/TpsController/config.yml` |

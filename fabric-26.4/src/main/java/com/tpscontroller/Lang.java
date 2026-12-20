@@ -1,5 +1,7 @@
 package com.tpscontroller;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -8,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -26,6 +29,7 @@ final class Lang {
     static final String FALLBACK = "en_us";
     private static final String[] BUILTIN = {"en_us", "ru_ru"};
     private static final Pattern COLOR = Pattern.compile("&([0-9a-fk-orA-FK-OR])");
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     private final Path dir;
     private final Map<String, String> patterns = new HashMap<>();
@@ -50,6 +54,67 @@ final class Lang {
             }
         } catch (IOException e) {
             TpsController.LOGGER.warn("[TPS Controller] Could not create language files in {}: {}", dir, e.getMessage());
+        }
+        update();
+    }
+
+    void update() {
+        JsonObject english = resourceJson(FALLBACK);
+        if (english == null || !Files.isDirectory(dir)) {
+            return;
+        }
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*.json")) {
+            for (Path file : files) {
+                String name = file.getFileName().toString();
+                update(file, english, resourceJson(name.substring(0, name.length() - ".json".length()).toLowerCase(Locale.ROOT)));
+            }
+        } catch (IOException e) {
+            TpsController.LOGGER.warn("[TPS Controller] Could not update language files in {}: {}", dir, e.getMessage());
+        }
+    }
+
+    private void update(Path file, JsonObject english, JsonObject builtin) {
+        JsonObject current;
+        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            current = JsonParser.parseReader(reader).getAsJsonObject();
+        } catch (IOException | RuntimeException e) {
+            TpsController.LOGGER.warn("[TPS Controller] Could not read {}, not updating it: {}", file, e.getMessage());
+            return;
+        }
+        int added = 0;
+        JsonObject result = new JsonObject();
+        for (Map.Entry<String, JsonElement> entry : english.entrySet()) {
+            String key = entry.getKey();
+            if (current.has(key)) {
+                result.add(key, current.get(key));
+            } else {
+                result.add(key, builtin != null && builtin.has(key) ? builtin.get(key) : entry.getValue());
+                added++;
+            }
+        }
+        if (added == 0) {
+            return;
+        }
+        for (Map.Entry<String, JsonElement> entry : current.entrySet()) {
+            if (!result.has(entry.getKey())) {
+                result.add(entry.getKey(), entry.getValue());
+            }
+        }
+        try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
+            GSON.toJson(result, writer);
+            writer.write("\n");
+        } catch (IOException e) {
+            TpsController.LOGGER.warn("[TPS Controller] Could not update {}: {}", file, e.getMessage());
+            return;
+        }
+        TpsController.LOGGER.info("[TPS Controller] Added {} new {} to {}", added, added == 1 ? "text" : "texts", "lang/" + file.getFileName());
+    }
+
+    private static JsonObject resourceJson(String code) {
+        try (InputStream in = resource(code)) {
+            return in == null ? null : JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (IOException | RuntimeException e) {
+            return null;
         }
     }
 

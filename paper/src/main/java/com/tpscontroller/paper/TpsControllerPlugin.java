@@ -7,6 +7,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.TabExecutor;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -16,6 +17,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -50,19 +52,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     private static final int DEFAULT_JITTER = 10;
     private static final int MAX_JITTER = 50;
     private static final long JITTER_PERIOD_NANOS = 1_000_000_000L;
-    /** Written above jitter when an old config.yml gets the new option. */
-    private static final List<String> JITTER_COMMENT = List.of(
-            "Jitter: the TPS jumps around the target, a new value every second, in percent of the target.",
-            "10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).",
-            "0 turns it off. At 20 TPS the server always runs at a steady 20. From 0 to 50.");
     private static final String DEFAULT_LANGUAGE = "en";
-    /** Written above player-lag when an old config.yml gets the new option. */
-    private static final List<String> PLAYER_LAG_COMMENT = List.of(
-            "Player lag (lag mode only): players' actions reach the server late, like a high ping,",
-            "so chests open, hits land and blocks break with a delay:",
-            "10 TPS - 200 ms, 5 TPS - 500 ms, 2 TPS - 800 ms, 1 TPS - 1 s, 20 TPS - none.",
-            "  true  - players lag too",
-            "  false - only the world lags (mobs, redstone, plants), players act at once");
     private static final String[] BUILTIN_LANGUAGES = {"en", "ru"};
     /** Subcommands; each needs tpscontroller.command.<name> (operators by default, LuckPerms-friendly). */
     private static final List<String> SUBCOMMANDS = List.of("info", "set", "reset", "mode", "lang", "reload");
@@ -280,6 +270,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     // ---------------------------------------------------------------- settings
 
     private void loadSettings() {
+        updateFiles();
         reloadConfig();
         float saved = (float) getConfig().getDouble("tps", DEFAULT_TPS);
         targetTps = Float.isNaN(saved) ? DEFAULT_TPS : Math.max(MIN_TPS, Math.min(MAX_TPS, saved));
@@ -297,14 +288,6 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         getConfig().set("tps", (double) targetTps);
         getConfig().set("mode", mode.id);
         getConfig().set("language", language);
-        if (!getConfig().contains("player-lag", true)) {
-            getConfig().set("player-lag", playerLag);
-            getConfig().setComments("player-lag", PLAYER_LAG_COMMENT);
-        }
-        if (!getConfig().contains("jitter", true)) {
-            getConfig().set("jitter", jitter);
-            getConfig().setComments("jitter", JITTER_COMMENT);
-        }
         saveConfig();
     }
 
@@ -339,6 +322,98 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
             if (value != null) {
                 into.put(key, value);
             }
+        }
+    }
+
+    /**
+     * Adds what a newer version brought to config.yml and the language files: options and texts that
+     * are missing get added with their comments, in the same order as in the plugin. Everything that is
+     * already in the files stays as it is.
+     */
+    private void updateFiles() {
+        YamlConfiguration builtinConfig = builtinYaml("config.yml");
+        File configFile = new File(getDataFolder(), "config.yml");
+        if (builtinConfig != null && configFile.exists()) {
+            report(configFile, addMissing(configFile, builtinConfig, null));
+        }
+        YamlConfiguration english = builtinLanguage(DEFAULT_LANGUAGE);
+        File[] files = new File(getDataFolder(), "lang").listFiles((dir, name) -> name.endsWith(".yml"));
+        if (english == null || files == null) {
+            return;
+        }
+        for (File file : files) {
+            String code = file.getName().substring(0, file.getName().length() - 4).toLowerCase(Locale.ROOT);
+            report(file, addMissing(file, english, builtinLanguage(code)));
+        }
+    }
+
+    private void report(File file, int added) {
+        if (added > 0) {
+            getLogger().info("Added " + added + " new " + (added == 1 ? "entry" : "entries") + " to "
+                    + getDataFolder().toPath().relativize(file.toPath()));
+        }
+    }
+
+    /**
+     * Adds the keys of {@code order} that the file does not have. The new values and comments come from
+     * {@code values} if it has them (the built-in file of the same language), otherwise from {@code order}.
+     *
+     * @return how many keys were added
+     */
+    private int addMissing(File file, YamlConfiguration order, YamlConfiguration values) {
+        YamlConfiguration current = new YamlConfiguration();
+        try {
+            current.load(file);
+        } catch (IOException | InvalidConfigurationException e) {
+            getLogger().warning("Could not read " + file + ", not updating it: " + e.getMessage());
+            return 0;
+        }
+        int added = 0;
+        for (String key : order.getKeys(false)) {
+            if (!current.contains(key, true)) {
+                added++;
+            }
+        }
+        if (added == 0) {
+            return 0;
+        }
+        YamlConfiguration result = new YamlConfiguration();
+        result.options().setHeader(current.options().getHeader());
+        result.options().setFooter(current.options().getFooter());
+        for (String key : order.getKeys(false)) {
+            if (current.contains(key, true)) {
+                copy(current, result, key);
+            } else if (values != null && values.contains(key, true)) {
+                copy(values, result, key);
+            } else {
+                copy(order, result, key);
+            }
+        }
+        for (String key : current.getKeys(false)) {
+            if (!result.contains(key, true)) {
+                copy(current, result, key);
+            }
+        }
+        try {
+            result.save(file);
+        } catch (IOException e) {
+            getLogger().warning("Could not update " + file + ": " + e.getMessage());
+            return 0;
+        }
+        return added;
+    }
+
+    private static void copy(YamlConfiguration from, YamlConfiguration to, String key) {
+        to.set(key, from.get(key));
+        to.setComments(key, from.getComments(key));
+        to.setInlineComments(key, from.getInlineComments(key));
+    }
+
+    private YamlConfiguration builtinYaml(String path) {
+        try (InputStream in = getResource(path)) {
+            return in == null ? null : YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            return null;
         }
     }
 

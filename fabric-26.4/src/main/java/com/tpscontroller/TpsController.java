@@ -44,6 +44,8 @@ public class TpsController implements ModInitializer {
     private static final Path CONFIG = DIR.resolve("config.properties");
     private static final Path OLD_CONFIG = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID + ".properties");
 
+    private static final String[] CONFIG_KEYS = {"language", "tps", "mode", "player-lag", "jitter"};
+
     private static final Lang LANG = new Lang(DIR.resolve("lang"));
 
     private static volatile float targetTps = DEFAULT_TPS;
@@ -331,7 +333,14 @@ public class TpsController implements ModInitializer {
             LOGGER.warn("[TPS Controller] Unknown language '{}', using auto", language);
             LANG.load(Lang.AUTO);
         }
-        if (Files.notExists(CONFIG)) {
+        boolean missing = false;
+        for (String key : CONFIG_KEYS) {
+            missing |= !props.containsKey(key);
+        }
+        if (Files.notExists(CONFIG) || missing) {
+            if (Files.exists(CONFIG)) {
+                LOGGER.info("[TPS Controller] Added the new options to {}", CONFIG.getFileName());
+            }
             saveConfig();
         }
     }
