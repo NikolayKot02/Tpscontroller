@@ -115,12 +115,23 @@ A build runs automatically on every push and pull request (`.github/workflows/bu
 
 Download the jar files from the run page, under **Artifacts**: each jar is a separate artifact (e.g. `tpscontroller-paper-<version>.jar`) and downloads as a plain `.jar`, not a zip.
 
-To publish a release with the jar files, push a tag:
+### Releases
+
+Releases are made by the **Release** workflow (`.github/workflows/release.yml`). It builds the jars with the version you give and publishes a GitHub release with them, tagged `v<version>`.
+
+From the GitHub website: **Actions** tab → **Release** → **Run workflow**, then fill in:
+- **version** – e.g. `1.0.1` or `1.1.0-beta.1`. Leave it empty to use `mod_version` from `gradle.properties`.
+- **prerelease** – tick it for a beta.
+- **notes** – the release description. Leave it empty and the list of changes since the last release is generated automatically (it is added below your text anyway).
+
+Or push a tag, and the version is taken from the tag:
 
 ```bash
-git tag v1.7.0
+git tag v1.0.1
 ```
 
 ```bash
-git push origin v1.7.0
+git push origin v1.0.1
 ```
+
+The jar files get the release version in their names and inside them, whatever `mod_version` says. If the tag already exists, the workflow stops with an error.
