@@ -2,10 +2,18 @@
 # Colors: &a green, &c red, &f white, &7 gray, ...
 # Placeholders in {braces} are filled in by the plugin.
 
+status-simple: "&aServer TPS: &f{tps}"
 status: "&aTarget TPS: &f{target} &7| &aActual: &f{actual} &7| &aMode: &f{mode}"
+status-player-lag: "&aPlayer delay: &f{delay} ms"
+status-player-lag-off: "&aPlayer delay: &foff"
+status-jitter: "&aJitter: &f±{jitter}% &7({low} – {high} TPS)"
+status-jitter-off: "&aJitter: &foff"
+status-language: "&aLanguage: &f{language}"
 tps-set: "&aServer TPS set to &f{tps} &7(mode: {mode})"
 
-usage: "&cUsage: /{label} [set <tps> | reset | mode <lag|slow> | lang <language> | reload]"
+no-permission: "&cYou don't have permission to use this command."
+
+usage: "&cUsage: /{label} [info | set <tps> | reset | mode <lag|slow> | lang <language> | reload]"
 usage-set: "&cUsage: /{label} set <{min}-{max}>"
 not-a-number: "&cNot a number: {value}"
 out-of-range: "&cTPS must be between {min} and {max}"
@@ -27,5 +35,5 @@ reload-done: "&aTPS Controller config reloaded (TPS: &f{tps}&a, mode: &f{mode}&a
 log-restored: "Restored TPS: {tps} (mode: {mode})"
 log-tps-set: "{sender} set TPS to {tps}"
 log-mode-set: "{sender} switched mode to {mode}"
-log-unsupported: "This plugin only works on Paper 26.4 - 26.4.1, but the server is {version}. Plugin disabled."
+log-unsupported: "This plugin only works on Paper 26.3 - 26.4.1, but the server is {version}. Plugin disabled."
 log-override-failed: "Could not replace the built-in /tps, use /tpscontroller:tps ({error})"

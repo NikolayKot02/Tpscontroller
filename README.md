@@ -6,27 +6,42 @@ A Minecraft server mod/plugin: set the TPS (ticks per second) with a command and
 
 | File | Platform | Minecraft versions | Java |
 |---|---|---|---|
-| `tpscontroller-fabric-26.4-<version>.jar` | Fabric (+ Fabric API) | 26.4.x | 25 |
-| `tpscontroller-fabric-1.21.1-<version>.jar` | Fabric (+ Fabric API) | 1.21.1 | 21 |
-| `tpscontroller-paper-<version>.jar` | Paper | **26.4 – 26.4.1** | 25 |
+| `tpscontroller-fabric-26.3-26.4.1-<version>.jar` | Fabric (+ Fabric API) | **26.3 – 26.4.1** | 25 |
+| `tpscontroller-paper-<version>.jar` | Paper | **26.3 – 26.4.1** | 25 |
 
-The Paper plugin works on Paper 26.4 and 26.4.1. Older Paper versions refuse to load it, and on other 26.x versions it disables itself with a message in the console.
+The Fabric mod works on 26.3, 26.4 and 26.4.1 (one jar for all three). The Paper plugin works on Paper 26.3, 26.4 and 26.4.1. Older Paper versions refuse to load it, and on other 26.x versions it disables itself with a message in the console.
 
 ## Commands
 
-Requires operator permissions (`/op <name>`); on Paper, the `tpscontroller.use` permission (given to operators by default).
+`/tps` is available to everyone. All other commands are for admins: operators by default, or anyone you give the permission to with [LuckPerms](https://luckperms.net/) (or any other permissions mod/plugin).
 
-| Command | What it does |
-|---|---|
-| `/tps` | Show the target and actual server TPS |
-| `/tps set <tps>` | Set the TPS from 1 to 20 (decimals allowed, e.g. `12.5`) |
-| `/tps reset` | Back to the default 20 TPS |
-| `/tps mode` | Show the current mode |
-| `/tps mode lag` | "Lag" mode (default) |
-| `/tps mode slow` | "Slow motion" mode |
-| `/tps lang` | Show the current language and the available ones |
-| `/tps lang <language>` | Change the message language, e.g. `/tps lang ru_ru` (Fabric) or `/tps lang ru` (Paper) |
-| `/tps reload` | Reload the config and language files after editing them by hand |
+| Command | What it does | Permission | Default |
+|---|---|---|---|
+| `/tps` | Show the current server TPS | `tpscontroller.command.tps` | everyone |
+| `/tps info` | Details: target TPS, actual TPS, mode, player delay, jitter and language | `tpscontroller.command.info` | operators |
+| `/tps set <tps>` | Set the TPS from 1 to 20 (decimals allowed, e.g. `12.5`) | `tpscontroller.command.set` | operators |
+| `/tps reset` | Back to the default 20 TPS | `tpscontroller.command.reset` | operators |
+| `/tps mode` | Show the current mode | `tpscontroller.command.mode` | operators |
+| `/tps mode lag` | "Lag" mode (default) | `tpscontroller.command.mode` | operators |
+| `/tps mode slow` | "Slow motion" mode | `tpscontroller.command.mode` | operators |
+| `/tps lang` | Show the current language and the available ones | `tpscontroller.command.lang` | operators |
+| `/tps lang <language>` | Change the message language, e.g. `/tps lang ru_ru` (Fabric) or `/tps lang ru` (Paper) | `tpscontroller.command.lang` | operators |
+| `/tps reload` | Reload the config and language files after editing them by hand | `tpscontroller.command.reload` | operators |
+
+## Permissions (LuckPerms)
+
+Examples:
+
+```
+/lp group moderator permission set tpscontroller.command.set true
+/lp group admin permission set tpscontroller.* true
+/lp group default permission set tpscontroller.command.tps false
+```
+
+- Without a permissions mod/plugin, `/tps` works for everyone and the other commands need operator rights (permission level 2 on Fabric, `op` on Paper).
+- Players only see the subcommands they are allowed to use in tab completion.
+- **Paper:** works with LuckPerms and any other Bukkit permissions plugin. `tpscontroller.admin` gives all commands. The old `tpscontroller.use` permission still works and means the same as `tpscontroller.admin`.
+- **Fabric 26.3 – 26.4.1:** uses Fabric API's permission API, which LuckPerms for Fabric 26.x supports.
 
 On Paper the plugin replaces the built-in `/tps` command (it only displayed the TPS; `/tps` without arguments does the same).
 
@@ -35,11 +50,14 @@ The maximum is 20 TPS (normal game speed); you can't go higher. If a saved value
 ## Modes
 
 - **Lag (`lag`, default)** – the server behaves like an overloaded one. Every tick is made artificially longer while players don't know about it: rubber-banding when walking, mobs stutter and teleport, broken blocks come back, and the console prints `Can't keep up! Is the server overloaded?`.
+  Players lag too: their actions reach the server late, like a high ping, so chests open, hits land and blocks break with a delay. The delay depends on the TPS: 10 TPS – 200 ms, 5 TPS – 500 ms, 2 TPS – 800 ms, 1 TPS – 1 second, 20 TPS – none; in between it changes smoothly (e.g. 15 TPS – 100 ms). Turn it off with `player-lag` in the config if only the world (mobs, redstone, plants) should lag.
 - **Slow motion (`slow`)** – uses Minecraft's built-in tick rate (like `/tick rate`). The server tells players the new TPS and the game runs smoothly but slower, like slow motion, without stuttering.
 
 ## Config
 
 All settings are stored in the config and kept across restarts. You can edit the config by hand and apply it with `/tps reload`, or change settings with commands.
+
+When you update the mod/plugin, new options are added to your config and new texts to your language files automatically (at server start and on `/tps reload`). What you already changed stays as it is. Your own languages get the new texts in English, so you can see what to translate.
 
 | | Fabric | Paper |
 |---|---|---|
@@ -50,6 +68,8 @@ Config options:
 - `language` – message language (Fabric: `auto` by default, i.e. the game language; Paper: `en` by default)
 - `tps` – target TPS, from 1 to 20
 - `mode` – `lag` or `slow`
+- `player-lag` – `true` (default) or `false`: in lag mode, also delay the players' actions (see [Modes](#modes))
+- `jitter` – how much the TPS jumps around the target, in percent (default `10`, `0` = off, up to `50`). Every second the server picks a new TPS near the target: with `jitter=10`, 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5. Never above 20 or below 1; at 20 TPS the server runs at a steady 20.
 
 On Fabric, the old `config/tpscontroller.properties` from versions before 1.5.0 is migrated automatically, and the old language values `en` and `ru` become `auto`.
 
@@ -77,7 +97,7 @@ Colors use the `&a`, `&c`, `&f`, `&7`, ... codes. Lines missing from a translati
 
 ## Building
 
-Requires Java 25 (to run Gradle, and for Fabric 26.4 and Paper) and Java 21 (for Fabric 1.21.1).
+Requires Java 25.
 
 ```bash
 ./gradlew build collectJars
@@ -86,15 +106,14 @@ Requires Java 25 (to run Gradle, and for Fabric 26.4 and Paper) and Java 21 (for
 All jar files end up in `build/libs/`.
 
 Project layout:
-- `fabric-1.21.1/` – Fabric mod for 1.21.1 (Yarn mappings); `src/client` – the Mod Menu settings screen
-- `fabric-26.4/` – Fabric mod for 26.4 (no mappings: the game is not obfuscated since 26.x); `src/client` – the Mod Menu settings screen
-- `paper/` – Paper plugin (compiled against the Paper 26.4 API)
+- `fabric-26.4/` – Fabric mod for 26.3 – 26.4.1, compiled against 26.3 (no mappings: the game is not obfuscated since 26.x); `src/client` – the Mod Menu settings screen
+- `paper/` – Paper plugin (compiled against the Paper 26.3 API)
 
 ### Building with GitHub Actions
 
 A build runs automatically on every push and pull request (`.github/workflows/build.yml`). To run it manually: **Actions** tab → **Build** → **Run workflow**.
 
-Download the jar files from the run page, under **Artifacts** → `tpscontroller`.
+Download the jar files from the run page, under **Artifacts**: each jar is a separate artifact (e.g. `tpscontroller-paper-<version>.jar`) and downloads as a plain `.jar`, not a zip.
 
 To publish a release with the jar files, push a tag:
 

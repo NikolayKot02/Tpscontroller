@@ -1,17 +1,19 @@
 package com.tpscontroller;
 
 import com.mojang.brigadier.CommandDispatcher;
-import net.minecraft.commands.arguments.FloatArgument;
-import net.minecraft.commands.arguments.StringArgument;
-import net.minecraft.commands.suggestions.SuggestionProviders;
+import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.commands.CommandPermissionLevels;
+import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
@@ -25,19 +27,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.concurrent.ThreadLocalRandom;
 
-/**
- * TPS Controller: the /tps command sets the server TPS.
- *
- * /tps                  - show TPS and mode
- * /tps set <tps>        - set TPS (1..20)
- * /tps reset            - back to the default 20 TPS
- * /tps mode lag|slow    - lag (like an overloaded server) or smooth slow motion
- * /tps lang <language>  - change the message language
- * /tps reload           - reload the config and language files
- *
- * Settings: config/tpscontroller/config.properties, custom languages: config/tpscontroller/lang/
- */
 public class TpsController implements ModInitializer {
     public static final String MOD_ID = "tpscontroller";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
@@ -45,16 +36,24 @@ public class TpsController implements ModInitializer {
     public static final float DEFAULT_TPS = 20.0f;
     public static final float MIN_TPS = 1.0f;
     public static final float MAX_TPS = 20.0f;
+    public static final int DEFAULT_JITTER = 10;
+    public static final int MAX_JITTER = 50;
+    private static final long JITTER_PERIOD_NANOS = 1_000_000_000L;
 
     private static final Path DIR = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID);
     private static final Path CONFIG = DIR.resolve("config.properties");
-    /** Config file of versions before 1.5.0, migrated on first start. */
     private static final Path OLD_CONFIG = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID + ".properties");
+
+    private static final String[] CONFIG_KEYS = {"language", "tps", "mode", "player-lag", "jitter"};
 
     private static final Lang LANG = new Lang(DIR.resolve("lang"));
 
     private static volatile float targetTps = DEFAULT_TPS;
     private static volatile Mode mode = Mode.LAG;
+    private static volatile boolean playerLag = true;
+    private static volatile int jitter = DEFAULT_JITTER;
+    private static volatile float currentTps = DEFAULT_TPS;
+    private static long lastJitterNanos;
 
     private static long tickStartNanos;
     private static final TickMeter METER = new TickMeter();
@@ -68,12 +67,17 @@ public class TpsController implements ModInitializer {
 
         ServerTickEvents.START_SERVER_TICK.register(server -> tickStartNanos = System.nanoTime());
         ServerTickEvents.END_SERVER_TICK.register(server -> {
+            updateJitter(server);
             if (mode == Mode.LAG) {
-                // The tick is made artificially longer while clients don't know about it:
-                // this gives real lag (rubber-banding, teleporting mobs, blocks coming back).
-                sleepRestOfTick(tickStartNanos, targetTps);
+                sleepRestOfTick(tickStartNanos, currentTps);
             }
             METER.onTick();
+        });
+
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            if (!PlayerLag.install(handler, TpsController::playerDelayMillis)) {
+                LOGGER.warn("[TPS Controller] Could not find the network connection of a player, player lag is off for them");
+            }
         });
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
@@ -84,23 +88,43 @@ public class TpsController implements ModInitializer {
         });
     }
 
+    public static final String PERM_SHOW = "tpscontroller.command.tps";
+    public static final String PERM_INFO = "tpscontroller.command.info";
+    public static final String PERM_SET = "tpscontroller.command.set";
+    public static final String PERM_RESET = "tpscontroller.command.reset";
+    public static final String PERM_MODE = "tpscontroller.command.mode";
+    public static final String PERM_LANG = "tpscontroller.command.lang";
+    public static final String PERM_RELOAD = "tpscontroller.command.reload";
+    private static final PermissionLevel ADMIN_LEVEL = PermissionLevel.GAMEMASTERS;
+
+    private static Identifier id(String node) {
+        return Identifier.fromNamespaceAndPath(MOD_ID, node.substring(MOD_ID.length() + 1).replace('.', '/'));
+    }
+
     private static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("tps")
-                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
+                .requires(PermissionPredicates.require(id(PERM_SHOW), true))
                 .executes(TpsController::show)
+                .then(Commands.literal("info")
+                        .requires(PermissionPredicates.require(id(PERM_INFO), ADMIN_LEVEL))
+                        .executes(TpsController::info))
                 .then(Commands.literal("set")
-                        .then(Commands.argument("tps", FloatArgument.floatArg(MIN_TPS, MAX_TPS))
-                                .executes(ctx -> setTps(ctx, FloatArgument.getFloat(ctx, "tps")))))
+                        .requires(PermissionPredicates.require(id(PERM_SET), ADMIN_LEVEL))
+                        .then(Commands.argument("tps", CommandCompat.floatArg(MIN_TPS, MAX_TPS))
+                                .executes(ctx -> setTps(ctx, FloatArgumentType.getFloat(ctx, "tps")))))
                 .then(Commands.literal("reset")
+                        .requires(PermissionPredicates.require(id(PERM_RESET), ADMIN_LEVEL))
                         .executes(ctx -> setTps(ctx, DEFAULT_TPS)))
                 .then(Commands.literal("mode")
+                        .requires(PermissionPredicates.require(id(PERM_MODE), ADMIN_LEVEL))
                         .executes(TpsController::showMode)
                         .then(Commands.literal("lag").executes(ctx -> setMode(ctx, Mode.LAG)))
                         .then(Commands.literal("slow").executes(ctx -> setMode(ctx, Mode.SLOW))))
                 .then(Commands.literal("lang")
+                        .requires(PermissionPredicates.require(id(PERM_LANG), ADMIN_LEVEL))
                         .executes(TpsController::showLanguage)
-                        .then(Commands.argument("language", StringArgument.word())
-                                .suggests(SuggestionProviders.serverOnly((server, ctx, builder) -> {
+                        .then(Commands.argument("language", CommandCompat.word())
+                                .suggests(CommandCompat.suggestions((ctx, builder) -> {
                                     String typed = builder.getRemainingLowerCase();
                                     for (String code : LANG.available()) {
                                         if (code.startsWith(typed)) {
@@ -109,8 +133,9 @@ public class TpsController implements ModInitializer {
                                     }
                                     return builder.buildFuture();
                                 }))
-                                .executes(ctx -> setLanguage(ctx, StringArgument.getString(ctx, "language")))))
+                                .executes(ctx -> setLanguage(ctx, StringArgumentType.getString(ctx, "language")))))
                 .then(Commands.literal("reload")
+                        .requires(PermissionPredicates.require(id(PERM_RELOAD), ADMIN_LEVEL))
                         .executes(TpsController::reload)));
     }
 
@@ -119,7 +144,16 @@ public class TpsController implements ModInitializer {
     }
 
     private static int show(CommandContext<CommandSourceStack> ctx) {
+        reply(ctx, message("status.simple", String.format(Locale.ROOT, "%.1f", METER.tps())), false);
+        return (int) Math.round(METER.tps());
+    }
+
+    private static int info(CommandContext<CommandSourceStack> ctx) {
         reply(ctx, message("status", format(targetTps), String.format(Locale.ROOT, "%.1f", METER.tps()), modeName()), false);
+        long delay = playerDelayMillis();
+        reply(ctx, delay > 0 ? message("status.player_lag", String.valueOf(delay)) : message("status.player_lag.off"), false);
+        reply(ctx, jitterActive() ? message("status.jitter", String.valueOf(jitter), format(jitterLow()), format(jitterHigh())) : message("status.jitter.off"), false);
+        reply(ctx, message("status.language", languageName()), false);
         return (int) targetTps;
     }
 
@@ -168,13 +202,6 @@ public class TpsController implements ModInitializer {
         return 1;
     }
 
-    // ---------------------------------------------------------------- messages
-
-    /**
-     * A message by key (without the "tpscontroller." prefix).
-     * In "auto" mode it is translatable: every player who has the mod sees it in their own Minecraft
-     * language, everyone else (and the console) sees English. With a fixed language it is plain text.
-     */
     public static Component message(String key, Object... args) {
         String fullKey = "tpscontroller." + key;
         if (LANG.isAuto()) {
@@ -203,8 +230,6 @@ public class TpsController implements ModInitializer {
         return LANG.isAuto() ? message("language.auto") : LANG.setting();
     }
 
-    // ---------------------------------------------------------------- API for the settings screen
-
     public static float targetTps() {
         return targetTps;
     }
@@ -213,7 +238,6 @@ public class TpsController implements ModInitializer {
         return mode == Mode.SLOW;
     }
 
-    /** "auto" or a language code. */
     public static String language() {
         return LANG.setting();
     }
@@ -222,10 +246,6 @@ public class TpsController implements ModInitializer {
         return LANG.available();
     }
 
-    /**
-     * Saves new settings to the config and applies them to the running server, if any
-     * (in singleplayer: the integrated server).
-     */
     public static void update(float tps, boolean slow, String language, MinecraftServer server) {
         targetTps = Math.max(MIN_TPS, Math.min(MAX_TPS, tps));
         mode = slow ? Mode.SLOW : Mode.LAG;
@@ -238,9 +258,46 @@ public class TpsController implements ModInitializer {
         }
     }
 
-    /** In lag mode the game speed stays at 20 and the server itself is slow; in slow mode it is the other way round. */
     private static void apply(MinecraftServer server) {
-        server.tickRateManager().setTickRate(mode == Mode.SLOW ? targetTps : DEFAULT_TPS);
+        currentTps = targetTps;
+        lastJitterNanos = System.nanoTime();
+        server.tickRateManager().setTickRate(mode == Mode.SLOW ? currentTps : DEFAULT_TPS);
+    }
+
+    private static boolean jitterActive() {
+        return jitter > 0 && targetTps < DEFAULT_TPS;
+    }
+
+    private static float jitterLow() {
+        return round1(Math.max(MIN_TPS, targetTps * (1 - jitter / 100f)));
+    }
+
+    private static float jitterHigh() {
+        return round1(Math.min(MAX_TPS, targetTps * (1 + jitter / 100f)));
+    }
+
+    private static float round1(float value) {
+        return Math.round(value * 10f) / 10f;
+    }
+
+    private static void updateJitter(MinecraftServer server) {
+        long now = System.nanoTime();
+        if (now - lastJitterNanos < JITTER_PERIOD_NANOS) {
+            return;
+        }
+        lastJitterNanos = now;
+        float next = targetTps;
+        if (jitterActive()) {
+            float low = jitterLow();
+            float high = jitterHigh();
+            next = round1(low + ThreadLocalRandom.current().nextFloat() * (high - low));
+        }
+        if (next != currentTps) {
+            currentTps = next;
+            if (mode == Mode.SLOW) {
+                server.tickRateManager().setTickRate(next);
+            }
+        }
     }
 
     private static String format(float tps) {
@@ -264,12 +321,26 @@ public class TpsController implements ModInitializer {
             targetTps = DEFAULT_TPS;
         }
         mode = Mode.parse(props.getProperty("mode"));
+        playerLag = !"false".equalsIgnoreCase(props.getProperty("player-lag", "true").trim());
+        try {
+            int value = Integer.parseInt(props.getProperty("jitter", String.valueOf(DEFAULT_JITTER)).trim().replace("%", ""));
+            jitter = Math.max(0, Math.min(MAX_JITTER, value));
+        } catch (NumberFormatException e) {
+            jitter = DEFAULT_JITTER;
+        }
         String language = props.getProperty("language", Lang.AUTO);
         if (!LANG.load(language)) {
             LOGGER.warn("[TPS Controller] Unknown language '{}', using auto", language);
             LANG.load(Lang.AUTO);
         }
-        if (Files.notExists(CONFIG)) {
+        boolean missing = false;
+        for (String key : CONFIG_KEYS) {
+            missing |= !props.containsKey(key);
+        }
+        if (Files.notExists(CONFIG) || missing) {
+            if (Files.exists(CONFIG)) {
+                LOGGER.info("[TPS Controller] Added the new options to {}", CONFIG.getFileName());
+            }
             saveConfig();
         }
     }
@@ -293,7 +364,19 @@ public class TpsController implements ModInitializer {
                 #   lag  - the server stutters like an overloaded one (rubber-banding, teleporting mobs)
                 #   slow - the game runs smoothly but slower, like slow motion
                 mode=%s
-                """.formatted(LANG.setting(), format(MIN_TPS), format(MAX_TPS), format(targetTps), mode.id);
+
+                # Player lag (lag mode only): players' actions reach the server late, like a high ping,
+                # so chests open, hits land and blocks break with a delay:
+                # 10 TPS - 200 ms, 5 TPS - 500 ms, 2 TPS - 800 ms, 1 TPS - 1 s, 20 TPS - none.
+                #   true  - players lag too
+                #   false - only the world lags (mobs, redstone, plants), players act at once
+                player-lag=%s
+
+                # Jitter: the TPS jumps around the target, a new value every second, in percent of the target.
+                # 10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).
+                # 0 turns it off. At 20 TPS the server always runs at a steady 20. From 0 to %s.
+                jitter=%s
+                """.formatted(LANG.setting(), format(MIN_TPS), format(MAX_TPS), format(targetTps), mode.id, playerLag, MAX_JITTER, jitter);
         try {
             Files.createDirectories(DIR);
             Files.writeString(CONFIG, text, StandardCharsets.UTF_8);
@@ -302,7 +385,27 @@ public class TpsController implements ModInitializer {
         }
     }
 
-    /** Sleeps for the rest of the tick so that the whole tick lasts 1/tps seconds. */
+    static long playerDelayMillis() {
+        if (mode != Mode.LAG || !playerLag || targetTps >= DEFAULT_TPS) {
+            return 0;
+        }
+        return delayForTps(targetTps);
+    }
+
+    private static final float[][] DELAY_POINTS = {{20, 0}, {10, 200}, {5, 500}, {2, 800}, {1, 1000}};
+
+    static long delayForTps(float tps) {
+        for (int i = 1; i < DELAY_POINTS.length; i++) {
+            float[] high = DELAY_POINTS[i - 1];
+            float[] low = DELAY_POINTS[i];
+            if (tps >= low[0]) {
+                float part = (high[0] - tps) / (high[0] - low[0]);
+                return Math.round(high[1] + part * (low[1] - high[1]));
+            }
+        }
+        return Math.round(DELAY_POINTS[DELAY_POINTS.length - 1][1]);
+    }
+
     private static void sleepRestOfTick(long tickStartNanos, float tps) {
         if (tps >= DEFAULT_TPS) {
             return;
@@ -333,9 +436,8 @@ public class TpsController implements ModInitializer {
         }
     }
 
-    /** Real TPS measured from the time of the last ticks. */
     static final class TickMeter {
-        private final long[] ends = new long[100];
+        private final long[] ends = new long[20];
         private int count;
 
         synchronized void onTick() {

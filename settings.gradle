@@ -8,6 +8,5 @@ pluginManagement {
 
 rootProject.name = 'tpscontroller'
 
-include 'fabric-1.21.1'
 include 'fabric-26.4'
 include 'paper'

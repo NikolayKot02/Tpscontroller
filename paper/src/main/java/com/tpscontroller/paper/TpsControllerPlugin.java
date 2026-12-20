@@ -7,14 +7,17 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.TabExecutor;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -24,16 +27,21 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * TPS Controller for Paper.
  *
- * /tps                  - show TPS and mode
+ * /tps                  - show the current TPS (everyone)
+ * /tps info             - target and actual TPS, mode and language
  * /tps set <tps>        - set TPS (1..20)
  * /tps reset            - back to the default 20 TPS
  * /tps mode lag|slow    - lag (like an overloaded server) or smooth slow motion
  * /tps lang <language>  - change the message language
  * /tps reload           - reload config.yml and language files
+ *
+ * /tps is available to everyone (tpscontroller.command.tps); every other command needs
+ * tpscontroller.command.<name> (operators by default; manage with LuckPerms or any permissions plugin).
  *
  * Settings: plugins/TpsController/config.yml, languages: plugins/TpsController/lang/
  */
@@ -41,15 +49,25 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     private static final float DEFAULT_TPS = 20.0f;
     private static final float MIN_TPS = 1.0f;
     private static final float MAX_TPS = 20.0f;
+    private static final int DEFAULT_JITTER = 10;
+    private static final int MAX_JITTER = 50;
+    private static final long JITTER_PERIOD_NANOS = 1_000_000_000L;
     private static final String DEFAULT_LANGUAGE = "en";
     private static final String[] BUILTIN_LANGUAGES = {"en", "ru"};
+    /** Subcommands; each needs tpscontroller.command.<name> (operators by default, LuckPerms-friendly). */
+    private static final List<String> SUBCOMMANDS = List.of("info", "set", "reset", "mode", "lang", "reload");
 
     private volatile float targetTps = DEFAULT_TPS;
     private volatile Mode mode = Mode.LAG;
+    /** In lag mode, also hold back the players' packets (like a high ping). */
+    private volatile boolean playerLag = true;
+    private volatile int jitter = DEFAULT_JITTER;
+    private volatile float currentTps = DEFAULT_TPS;
+    private long lastJitterNanos;
     private Map<String, String> messages = new HashMap<>();
     private String language = DEFAULT_LANGUAGE;
 
-    private final long[] tickEnds = new long[100];
+    private final long[] tickEnds = new long[20];
     private int tickCount;
 
     @Override
@@ -79,6 +97,9 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         }
 
         getServer().getPluginManager().registerEvents(this, this);
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            installPlayerLag(player);
+        }
 
         Bukkit.getScheduler().runTask(this, () -> {
             apply();
@@ -93,12 +114,68 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         if (isSupported()) {
             Bukkit.getServerTickManager().setTickRate(DEFAULT_TPS);
         }
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            try {
+                PlayerLag.uninstall(packetListener(player));
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // nothing was installed
+            }
+        }
     }
 
-    /** Supported versions: 26.4 and 26.4.1. */
+    /** Supported versions: 26.3 - 26.4.1. */
     private static boolean isSupported() {
         String version = Bukkit.getMinecraftVersion();
-        return version.equals("26.4") || version.equals("26.4.1");
+        return version.equals("26.3") || version.equals("26.4") || version.equals("26.4.1");
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        installPlayerLag(event.getPlayer());
+    }
+
+    /**
+     * How long the players' packets are held back now, in milliseconds.
+     * Fixed points: 20 TPS - none, 10 TPS - 200 ms, 5 TPS - 500 ms, 2 TPS - 800 ms, 1 TPS - 1 s;
+     * between them the delay changes smoothly.
+     */
+    private long playerDelayMillis() {
+        if (mode != Mode.LAG || !playerLag || targetTps >= DEFAULT_TPS) {
+            return 0;
+        }
+        return delayForTps(targetTps);
+    }
+
+    /** TPS and player delay (ms) at the fixed points, from high TPS to low. */
+    private static final float[][] DELAY_POINTS = {{20, 0}, {10, 200}, {5, 500}, {2, 800}, {1, 1000}};
+
+    static long delayForTps(float tps) {
+        for (int i = 1; i < DELAY_POINTS.length; i++) {
+            float[] high = DELAY_POINTS[i - 1];
+            float[] low = DELAY_POINTS[i];
+            if (tps >= low[0]) {
+                float part = (high[0] - tps) / (high[0] - low[0]);
+                return Math.round(high[1] + part * (low[1] - high[1]));
+            }
+        }
+        return Math.round(DELAY_POINTS[DELAY_POINTS.length - 1][1]);
+    }
+
+    /** The player's packet listener (ServerGamePacketListenerImpl); Paper 26.x runs with Mojang names. */
+    private static Object packetListener(Player player) throws ReflectiveOperationException {
+        Object handle = player.getClass().getMethod("getHandle").invoke(player);
+        return handle.getClass().getField("connection").get(handle);
+    }
+
+    private void installPlayerLag(Player player) {
+        try {
+            if (PlayerLag.install(packetListener(player), this::playerDelayMillis)) {
+                return;
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // reported below
+        }
+        getLogger().warning("Could not find the network connection of " + player.getName() + ", player lag is off for them");
     }
 
     /**
@@ -107,8 +184,9 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
      */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onTickEnd(ServerTickEndEvent event) {
-        if (mode == Mode.LAG && targetTps < DEFAULT_TPS) {
-            double remainingMs = 1000.0 / targetTps - event.getTickDuration();
+        updateJitter();
+        if (mode == Mode.LAG && currentTps < DEFAULT_TPS) {
+            double remainingMs = 1000.0 / currentTps - event.getTickDuration();
             if (remainingMs > 0) {
                 long nanos = (long) (remainingMs * 1_000_000.0);
                 try {
@@ -124,7 +202,46 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
 
     /** In lag mode the game speed stays at 20 and the server itself is slow; in slow mode it is the other way round. */
     private void apply() {
-        Bukkit.getServerTickManager().setTickRate(mode == Mode.SLOW ? targetTps : DEFAULT_TPS);
+        currentTps = targetTps;
+        lastJitterNanos = System.nanoTime();
+        Bukkit.getServerTickManager().setTickRate(mode == Mode.SLOW ? currentTps : DEFAULT_TPS);
+    }
+
+    private boolean jitterActive() {
+        return jitter > 0 && targetTps < DEFAULT_TPS;
+    }
+
+    private float jitterLow() {
+        return round1(Math.max(MIN_TPS, targetTps * (1 - jitter / 100f)));
+    }
+
+    private float jitterHigh() {
+        return round1(Math.min(MAX_TPS, targetTps * (1 + jitter / 100f)));
+    }
+
+    private static float round1(float value) {
+        return Math.round(value * 10f) / 10f;
+    }
+
+    /** Once a second picks a new TPS around the target (jitter). */
+    private void updateJitter() {
+        long now = System.nanoTime();
+        if (now - lastJitterNanos < JITTER_PERIOD_NANOS) {
+            return;
+        }
+        lastJitterNanos = now;
+        float next = targetTps;
+        if (jitterActive()) {
+            float low = jitterLow();
+            float high = jitterHigh();
+            next = round1(low + ThreadLocalRandom.current().nextFloat() * (high - low));
+        }
+        if (next != currentTps) {
+            currentTps = next;
+            if (mode == Mode.SLOW) {
+                Bukkit.getServerTickManager().setTickRate(next);
+            }
+        }
     }
 
     private double actualTps() {
@@ -153,10 +270,13 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     // ---------------------------------------------------------------- settings
 
     private void loadSettings() {
+        updateFiles();
         reloadConfig();
         float saved = (float) getConfig().getDouble("tps", DEFAULT_TPS);
         targetTps = Float.isNaN(saved) ? DEFAULT_TPS : Math.max(MIN_TPS, Math.min(MAX_TPS, saved));
         mode = Mode.parse(getConfig().getString("mode"));
+        playerLag = getConfig().getBoolean("player-lag", true);
+        jitter = Math.max(0, Math.min(MAX_JITTER, getConfig().getInt("jitter", DEFAULT_JITTER)));
         String code = getConfig().getString("language", DEFAULT_LANGUAGE);
         if (!loadLanguage(code)) {
             getLogger().warning("Unknown language '" + code + "', using English");
@@ -202,6 +322,98 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
             if (value != null) {
                 into.put(key, value);
             }
+        }
+    }
+
+    /**
+     * Adds what a newer version brought to config.yml and the language files: options and texts that
+     * are missing get added with their comments, in the same order as in the plugin. Everything that is
+     * already in the files stays as it is.
+     */
+    private void updateFiles() {
+        YamlConfiguration builtinConfig = builtinYaml("config.yml");
+        File configFile = new File(getDataFolder(), "config.yml");
+        if (builtinConfig != null && configFile.exists()) {
+            report(configFile, addMissing(configFile, builtinConfig, null));
+        }
+        YamlConfiguration english = builtinLanguage(DEFAULT_LANGUAGE);
+        File[] files = new File(getDataFolder(), "lang").listFiles((dir, name) -> name.endsWith(".yml"));
+        if (english == null || files == null) {
+            return;
+        }
+        for (File file : files) {
+            String code = file.getName().substring(0, file.getName().length() - 4).toLowerCase(Locale.ROOT);
+            report(file, addMissing(file, english, builtinLanguage(code)));
+        }
+    }
+
+    private void report(File file, int added) {
+        if (added > 0) {
+            getLogger().info("Added " + added + " new " + (added == 1 ? "entry" : "entries") + " to "
+                    + getDataFolder().toPath().relativize(file.toPath()));
+        }
+    }
+
+    /**
+     * Adds the keys of {@code order} that the file does not have. The new values and comments come from
+     * {@code values} if it has them (the built-in file of the same language), otherwise from {@code order}.
+     *
+     * @return how many keys were added
+     */
+    private int addMissing(File file, YamlConfiguration order, YamlConfiguration values) {
+        YamlConfiguration current = new YamlConfiguration();
+        try {
+            current.load(file);
+        } catch (IOException | InvalidConfigurationException e) {
+            getLogger().warning("Could not read " + file + ", not updating it: " + e.getMessage());
+            return 0;
+        }
+        int added = 0;
+        for (String key : order.getKeys(false)) {
+            if (!current.contains(key, true)) {
+                added++;
+            }
+        }
+        if (added == 0) {
+            return 0;
+        }
+        YamlConfiguration result = new YamlConfiguration();
+        result.options().setHeader(current.options().getHeader());
+        result.options().setFooter(current.options().getFooter());
+        for (String key : order.getKeys(false)) {
+            if (current.contains(key, true)) {
+                copy(current, result, key);
+            } else if (values != null && values.contains(key, true)) {
+                copy(values, result, key);
+            } else {
+                copy(order, result, key);
+            }
+        }
+        for (String key : current.getKeys(false)) {
+            if (!result.contains(key, true)) {
+                copy(current, result, key);
+            }
+        }
+        try {
+            result.save(file);
+        } catch (IOException e) {
+            getLogger().warning("Could not update " + file + ": " + e.getMessage());
+            return 0;
+        }
+        return added;
+    }
+
+    private static void copy(YamlConfiguration from, YamlConfiguration to, String key) {
+        to.set(key, from.get(key));
+        to.setComments(key, from.getComments(key));
+        to.setInlineComments(key, from.getInlineComments(key));
+    }
+
+    private YamlConfiguration builtinYaml(String path) {
+        try (InputStream in = getResource(path)) {
+            return in == null ? null : YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            return null;
         }
     }
 
@@ -251,11 +463,29 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            sender.sendMessage(msg("status", "target", format(targetTps),
-                    "actual", String.format(Locale.ROOT, "%.1f", actualTps()), "mode", modeName()));
+            // /tps - just the current TPS, for everyone
+            sender.sendMessage(msg("status-simple", "tps", String.format(Locale.ROOT, "%.1f", actualTps())));
             return true;
         }
-        switch (args[0].toLowerCase(Locale.ROOT)) {
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("language")) {
+            sub = "lang";
+        }
+        if (SUBCOMMANDS.contains(sub) && !sender.hasPermission("tpscontroller.command." + sub)) {
+            sender.sendMessage(msg("no-permission"));
+            return true;
+        }
+        switch (sub) {
+            case "info" -> {
+                sender.sendMessage(msg("status", "target", format(targetTps),
+                        "actual", String.format(Locale.ROOT, "%.1f", actualTps()), "mode", modeName()));
+                long delay = playerDelayMillis();
+                sender.sendMessage(delay > 0 ? msg("status-player-lag", "delay", String.valueOf(delay)) : msg("status-player-lag-off"));
+                sender.sendMessage(jitterActive()
+                        ? msg("status-jitter", "jitter", String.valueOf(jitter), "low", format(jitterLow()), "high", format(jitterHigh()))
+                        : msg("status-jitter-off"));
+                sender.sendMessage(msg("status-language", "language", language));
+            }
             case "set" -> {
                 if (args.length < 2) {
                     sender.sendMessage(msg("usage-set", "label", label, "min", format(MIN_TPS), "max", format(MAX_TPS)));
@@ -296,7 +526,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
                 sender.sendMessage(msg("mode-current", "mode", modeName(), "description", modeDescription()));
                 getLogger().info(plain("log-mode-set", "sender", sender.getName(), "mode", modeName()));
             }
-            case "lang", "language" -> {
+            case "lang" -> {
                 if (args.length < 2) {
                     sender.sendMessage(msg("language-current", "language", language,
                             "available", String.join(", ", availableLanguages())));
@@ -332,8 +562,10 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> options = List.of();
         if (args.length == 1) {
-            options = List.of("set", "reset", "mode", "lang", "reload");
-        } else if (args.length == 2) {
+            options = SUBCOMMANDS.stream()
+                    .filter(sub -> sender.hasPermission("tpscontroller.command." + sub))
+                    .toList();
+        } else if (args.length == 2 && sender.hasPermission("tpscontroller.command." + args[0].toLowerCase(Locale.ROOT))) {
             options = switch (args[0].toLowerCase(Locale.ROOT)) {
                 case "set" -> List.of("1", "5", "10", "15", "20");
                 case "mode" -> List.of("lag", "slow");

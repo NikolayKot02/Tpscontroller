@@ -1,5 +1,11 @@
 {
+  "tpscontroller.status.simple": "§aServer TPS: §f%1$s",
   "tpscontroller.status": "§aTarget TPS: §f%1$s §7| §aActual: §f%2$s §7| §aMode: §f%3$s",
+  "tpscontroller.status.player_lag": "§aPlayer delay: §f%1$s ms",
+  "tpscontroller.status.player_lag.off": "§aPlayer delay: §foff",
+  "tpscontroller.status.jitter": "§aJitter: §f±%1$s%% §7(%2$s – %3$s TPS)",
+  "tpscontroller.status.jitter.off": "§aJitter: §foff",
+  "tpscontroller.status.language": "§aLanguage: §f%1$s",
   "tpscontroller.tps.set": "§aServer TPS set to §f%1$s §7(mode: %2$s)",
   "tpscontroller.mode.current": "§aMode: §f%1$s §7- %2$s",
   "tpscontroller.mode.hint": "§7Switch: /tps mode lag | /tps mode slow",

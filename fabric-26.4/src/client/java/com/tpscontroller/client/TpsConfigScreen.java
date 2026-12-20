@@ -9,7 +9,6 @@ import net.minecraft.network.chat.Component;
 
 import java.util.List;
 
-/** TPS Controller settings screen, opened from Mod Menu. */
 public class TpsConfigScreen extends Screen {
     private static final float MIN_TPS = TpsController.MIN_TPS;
     private static final float MAX_TPS = TpsController.MAX_TPS;
@@ -85,7 +84,6 @@ public class TpsConfigScreen extends Screen {
         return value == Math.floor(value) ? String.valueOf((int) value) : String.valueOf(value);
     }
 
-    /** TPS slider from 1 to 20 in steps of 0.5. */
     private class TpsSlider extends AbstractSliderButton {
         TpsSlider(int x, int y, int width, int height) {
             super(x, y, width, height, Component.empty(), (tps - MIN_TPS) / (MAX_TPS - MIN_TPS));

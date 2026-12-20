@@ -1,15 +1,50 @@
 name: TpsController
 version: '${version}'
 main: com.tpscontroller.paper.TpsControllerPlugin
-api-version: '26.4'
+api-version: '26.3'
 description: "The /tps command sets the server TPS: real lag like an overloaded server, or smooth slow motion."
 authors: [NikolayKot02]
+softdepend: [LuckPerms]
 commands:
   tps:
     description: Show or change the server TPS
-    usage: "/tps [set <tps>|reset|mode <lag|slow>|lang <language>|reload]"
-    permission: tpscontroller.use
+    usage: "/tps [info|set <tps>|reset|mode <lag|slow>|lang <language>|reload]"
+    permission: tpscontroller.command.tps
 permissions:
-  tpscontroller.use:
-    description: Access to the /tps command
+  tpscontroller.command.tps:
+    description: "/tps - show the current server TPS"
+    default: true
+  tpscontroller.command.info:
+    description: "/tps info - target and actual TPS, mode and language"
     default: op
+  tpscontroller.command.set:
+    description: "/tps set <tps>"
+    default: op
+  tpscontroller.command.reset:
+    description: "/tps reset"
+    default: op
+  tpscontroller.command.mode:
+    description: "/tps mode [lag|slow]"
+    default: op
+  tpscontroller.command.lang:
+    description: "/tps lang [language]"
+    default: op
+  tpscontroller.command.reload:
+    description: "/tps reload"
+    default: op
+  tpscontroller.admin:
+    description: All TPS Controller commands
+    default: op
+    children:
+      tpscontroller.command.tps: true
+      tpscontroller.command.info: true
+      tpscontroller.command.set: true
+      tpscontroller.command.reset: true
+      tpscontroller.command.mode: true
+      tpscontroller.command.lang: true
+      tpscontroller.command.reload: true
+  tpscontroller.use:
+    description: Old permission (before 1.8.0), same as tpscontroller.admin
+    default: op
+    children:
+      tpscontroller.admin: true

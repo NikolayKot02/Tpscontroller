@@ -1,0 +1,117 @@
+package com.tpscontroller;
+
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.netty.channel.ChannelPipeline;
+import io.netty.util.ReferenceCountUtil;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
+
+public final class PlayerLag {
+    private static final String NAME = "tpscontroller_lag";
+    private static final String GAME_HANDLER = "packet_handler";
+
+    private PlayerLag() {
+    }
+
+    public static boolean install(Object listener, LongSupplier delayMillis) {
+        Channel channel = findChannel(listener);
+        if (channel == null) {
+            return false;
+        }
+        channel.eventLoop().execute(() -> {
+            ChannelPipeline pipeline = channel.pipeline();
+            if (pipeline.get(NAME) == null && pipeline.get(GAME_HANDLER) != null) {
+                pipeline.addBefore(GAME_HANDLER, NAME, new Delay(delayMillis));
+            }
+        });
+        return true;
+    }
+
+    public static void uninstall(Object listener) {
+        Channel channel = findChannel(listener);
+        if (channel != null) {
+            channel.eventLoop().execute(() -> {
+                if (channel.pipeline().get(NAME) != null) {
+                    channel.pipeline().remove(NAME);
+                }
+            });
+        }
+    }
+
+    static Channel findChannel(Object listener) {
+        for (Class<?> type = listener.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) {
+                    continue;
+                }
+                try {
+                    if (Channel.class.isAssignableFrom(field.getType())) {
+                        field.setAccessible(true);
+                        return (Channel) field.get(listener);
+                    }
+                    Field channelField = channelField(field.getType());
+                    if (channelField != null) {
+                        field.setAccessible(true);
+                        Object connection = field.get(listener);
+                        if (connection != null) {
+                            channelField.setAccessible(true);
+                            Object channel = channelField.get(connection);
+                            if (channel != null) {
+                                return (Channel) channel;
+                            }
+                        }
+                    }
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Field channelField(Class<?> type) {
+        if (type.isArray() || type.getName().startsWith("java.")) {
+            return null;
+        }
+        for (Class<?> t = type; t != null && t != Object.class; t = t.getSuperclass()) {
+            for (Field field : t.getDeclaredFields()) {
+                if (!Modifier.isStatic(field.getModifiers()) && Channel.class.isAssignableFrom(field.getType())) {
+                    return field;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static final class Delay extends ChannelInboundHandlerAdapter {
+        private final LongSupplier delayMillis;
+        private long lastDue;
+
+        Delay(LongSupplier delayMillis) {
+            this.delayMillis = delayMillis;
+        }
+
+        @Override
+        public void channelRead(ChannelHandlerContext ctx, Object msg) {
+            long now = System.nanoTime();
+            long delay = Math.max(0L, delayMillis.getAsLong()) * 1_000_000L;
+            if (delay == 0 && lastDue <= now) {
+                ctx.fireChannelRead(msg);
+                return;
+            }
+            long due = Math.max(now + delay, lastDue);
+            lastDue = due;
+            ctx.executor().schedule(() -> {
+                if (ctx.channel().isActive()) {
+                    ctx.fireChannelRead(msg);
+                } else {
+                    ReferenceCountUtil.release(msg);
+                }
+            }, due - now, TimeUnit.NANOSECONDS);
+        }
+    }
+}
