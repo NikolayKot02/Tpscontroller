@@ -28,7 +28,8 @@ import java.util.TreeSet;
 /**
  * TPS Controller for Paper.
  *
- * /tps                  - show TPS and mode
+ * /tps                  - show the current TPS (everyone)
+ * /tps info             - target and actual TPS, mode and language
  * /tps set <tps>        - set TPS (1..20)
  * /tps reset            - back to the default 20 TPS
  * /tps mode lag|slow    - lag (like an overloaded server) or smooth slow motion
@@ -47,7 +48,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     private static final String DEFAULT_LANGUAGE = "en";
     private static final String[] BUILTIN_LANGUAGES = {"en", "ru"};
     /** Subcommands; each needs tpscontroller.command.<name> (operators by default, LuckPerms-friendly). */
-    private static final List<String> SUBCOMMANDS = List.of("set", "reset", "mode", "lang", "reload");
+    private static final List<String> SUBCOMMANDS = List.of("info", "set", "reset", "mode", "lang", "reload");
 
     private volatile float targetTps = DEFAULT_TPS;
     private volatile Mode mode = Mode.LAG;
@@ -256,8 +257,8 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            sender.sendMessage(msg("status", "target", format(targetTps),
-                    "actual", String.format(Locale.ROOT, "%.1f", actualTps()), "mode", modeName()));
+            // /tps - just the current TPS, for everyone
+            sender.sendMessage(msg("status-simple", "tps", String.format(Locale.ROOT, "%.1f", actualTps())));
             return true;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
@@ -269,6 +270,11 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
             return true;
         }
         switch (sub) {
+            case "info" -> {
+                sender.sendMessage(msg("status", "target", format(targetTps),
+                        "actual", String.format(Locale.ROOT, "%.1f", actualTps()), "mode", modeName()));
+                sender.sendMessage(msg("status-language", "language", language));
+            }
             case "set" -> {
                 if (args.length < 2) {
                     sender.sendMessage(msg("usage-set", "label", label, "min", format(MIN_TPS), "max", format(MAX_TPS)));

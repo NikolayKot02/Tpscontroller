@@ -31,7 +31,8 @@ import java.util.Properties;
 /**
  * TPS Controller: the /tps command sets the server TPS.
  *
- * /tps                  - show TPS and mode (everyone)
+ * /tps                  - show the current TPS (everyone)
+ * /tps info             - target and actual TPS, mode and language
  * /tps set <tps>        - set TPS (1..20)
  * /tps reset            - back to the default 20 TPS
  * /tps mode lag|slow    - lag (like an overloaded server) or smooth slow motion
@@ -93,6 +94,7 @@ public class TpsController implements ModInitializer {
      * Without a permissions mod: /tps is available to everyone, everything else to operators.
      */
     public static final String PERM_SHOW = "tpscontroller.command.tps";
+    public static final String PERM_INFO = "tpscontroller.command.info";
     public static final String PERM_SET = "tpscontroller.command.set";
     public static final String PERM_RESET = "tpscontroller.command.reset";
     public static final String PERM_MODE = "tpscontroller.command.mode";
@@ -110,6 +112,9 @@ public class TpsController implements ModInitializer {
         dispatcher.register(Commands.literal("tps")
                 .requires(PermissionPredicates.require(id(PERM_SHOW), true))
                 .executes(TpsController::show)
+                .then(Commands.literal("info")
+                        .requires(PermissionPredicates.require(id(PERM_INFO), ADMIN_LEVEL))
+                        .executes(TpsController::info))
                 .then(Commands.literal("set")
                         .requires(PermissionPredicates.require(id(PERM_SET), ADMIN_LEVEL))
                         .then(Commands.argument("tps", FloatArgument.floatArg(MIN_TPS, MAX_TPS))
@@ -145,8 +150,16 @@ public class TpsController implements ModInitializer {
         ctx.getSource().sendSuccess(() -> message, broadcast);
     }
 
+    /** /tps - just the current TPS, for everyone. */
     private static int show(CommandContext<CommandSourceStack> ctx) {
+        reply(ctx, message("status.simple", String.format(Locale.ROOT, "%.1f", METER.tps())), false);
+        return (int) Math.round(METER.tps());
+    }
+
+    /** /tps info - target and actual TPS, mode, language (admins). */
+    private static int info(CommandContext<CommandSourceStack> ctx) {
         reply(ctx, message("status", format(targetTps), String.format(Locale.ROOT, "%.1f", METER.tps()), modeName()), false);
+        reply(ctx, message("status.language", languageName()), false);
         return (int) targetTps;
     }
 

@@ -18,7 +18,8 @@ The Paper plugin works on Paper 26.4 and 26.4.1. Older Paper versions refuse to 
 
 | Command | What it does | Permission | Default |
 |---|---|---|---|
-| `/tps` | Show the target and actual server TPS | `tpscontroller.command.tps` | everyone |
+| `/tps` | Show the current server TPS | `tpscontroller.command.tps` | everyone |
+| `/tps info` | Details: target TPS, actual TPS, mode and language | `tpscontroller.command.info` | operators |
 | `/tps set <tps>` | Set the TPS from 1 to 20 (decimals allowed, e.g. `12.5`) | `tpscontroller.command.set` | operators |
 | `/tps reset` | Back to the default 20 TPS | `tpscontroller.command.reset` | operators |
 | `/tps mode` | Show the current mode | `tpscontroller.command.mode` | operators |

@@ -2,12 +2,14 @@
 # Colors: &a green, &c red, &f white, &7 gray, ...
 # Placeholders in {braces} are filled in by the plugin.
 
+status-simple: "&aServer TPS: &f{tps}"
 status: "&aTarget TPS: &f{target} &7| &aActual: &f{actual} &7| &aMode: &f{mode}"
+status-language: "&aLanguage: &f{language}"
 tps-set: "&aServer TPS set to &f{tps} &7(mode: {mode})"
 
 no-permission: "&cYou don't have permission to use this command."
 
-usage: "&cUsage: /{label} [set <tps> | reset | mode <lag|slow> | lang <language> | reload]"
+usage: "&cUsage: /{label} [info | set <tps> | reset | mode <lag|slow> | lang <language> | reload]"
 usage-set: "&cUsage: /{label} set <{min}-{max}>"
 not-a-number: "&cNot a number: {value}"
 out-of-range: "&cTPS must be between {min} and {max}"

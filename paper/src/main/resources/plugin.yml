@@ -8,12 +8,15 @@ softdepend: [LuckPerms]
 commands:
   tps:
     description: Show or change the server TPS
-    usage: "/tps [set <tps>|reset|mode <lag|slow>|lang <language>|reload]"
+    usage: "/tps [info|set <tps>|reset|mode <lag|slow>|lang <language>|reload]"
     permission: tpscontroller.command.tps
 permissions:
   tpscontroller.command.tps:
-    description: "/tps - show the server TPS"
+    description: "/tps - show the current server TPS"
     default: true
+  tpscontroller.command.info:
+    description: "/tps info - target and actual TPS, mode and language"
+    default: op
   tpscontroller.command.set:
     description: "/tps set <tps>"
     default: op
@@ -34,6 +37,7 @@ permissions:
     default: op
     children:
       tpscontroller.command.tps: true
+      tpscontroller.command.info: true
       tpscontroller.command.set: true
       tpscontroller.command.reset: true
       tpscontroller.command.mode: true
