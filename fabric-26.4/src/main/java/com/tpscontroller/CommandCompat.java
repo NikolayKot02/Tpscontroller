@@ -13,14 +13,6 @@ import java.lang.reflect.Proxy;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.commands.CommandSourceStack;
 
-/**
- * One jar for 26.3 - 26.4.1.
- * <p>
- * 26.3 takes plain Brigadier arguments and suggestion providers. Since 26.4 the game only accepts its own
- * wrappers ({@code FloatArgument}, {@code StringArgument}, {@code SuggestionProviders.serverOnly}), which do
- * not exist in 26.3. The mod is compiled against 26.3, so the 26.4 wrappers are looked up by reflection.
- * Reading arguments is the same everywhere: the 26.4 getters just call Brigadier's.
- */
 final class CommandCompat {
     private static final String FLOAT_ARGUMENT = "net.minecraft.commands.arguments.FloatArgument";
     private static final String STRING_ARGUMENT = "net.minecraft.commands.arguments.StringArgument";
@@ -30,7 +22,6 @@ final class CommandCompat {
     private CommandCompat() {
     }
 
-    /** What the mod's suggestion code looks like on every version. */
     @FunctionalInterface
     interface Suggester {
         CompletableFuture<Suggestions> suggest(CommandContext<?> ctx, SuggestionsBuilder builder);
@@ -69,8 +60,6 @@ final class CommandCompat {
         if (providers == null || serverOnly == null) {
             return suggester::suggest;
         }
-        // ServerOnlyCustomSuggestion.generate(MinecraftServer, CommandContext, SuggestionsBuilder) is the only
-        // abstract method; default methods keep their own code.
         InvocationHandler handler = (proxy, method, args) -> {
             if (method.isDefault()) {
                 return InvocationHandler.invokeDefault(proxy, method, args);

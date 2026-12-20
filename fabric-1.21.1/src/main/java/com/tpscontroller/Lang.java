@@ -21,19 +21,6 @@ import java.util.Map;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
-/**
- * Message language.
- *
- * Translations use Minecraft's own format: assets/tpscontroller/lang/<code>.json (en_us, ru_ru, ...),
- * with %1$s, %2$s placeholders.
- *
- * "auto" (the default): messages are sent as translatable text, so every player who has the mod
- * sees them in their own Minecraft language. Players without the mod and the server console
- * see English.
- *
- * A fixed code (e.g. "ru_ru"): everyone sees that language. Custom languages can be added as
- * config/tpscontroller/lang/<code>.json; & color codes are allowed there.
- */
 final class Lang {
     static final String AUTO = "auto";
     static final String FALLBACK = "en_us";
@@ -48,7 +35,6 @@ final class Lang {
         this.dir = dir;
     }
 
-    /** Copies the built-in language files to the config folder as examples for custom translations. */
     void init() {
         try {
             Files.createDirectories(dir);
@@ -67,7 +53,6 @@ final class Lang {
         }
     }
 
-    /** Old values "en" and "ru" (before 1.7.0) mean "auto". */
     static String normalize(String code) {
         if (code == null) {
             return AUTO;
@@ -76,7 +61,6 @@ final class Lang {
         return code.isEmpty() || code.equals("en") || code.equals("ru") ? AUTO : code;
     }
 
-    /** Selects a language ("auto" or a code). Returns false if it does not exist. */
     boolean load(String code) {
         code = normalize(code);
         boolean auto = code.equals(AUTO);
@@ -106,7 +90,6 @@ final class Lang {
         return setting;
     }
 
-    /** "auto", the built-in languages and any files in the lang folder. */
     List<String> available() {
         TreeSet<String> codes = new TreeSet<>(List.of(BUILTIN));
         if (Files.isDirectory(dir)) {
@@ -116,7 +99,6 @@ final class Lang {
                     codes.add(name.substring(0, name.length() - ".json".length()).toLowerCase(Locale.ROOT));
                 }
             } catch (IOException ignored) {
-                // fall back to the built-in list
             }
         }
         List<String> list = new ArrayList<>();
@@ -125,12 +107,10 @@ final class Lang {
         return list;
     }
 
-    /** The pattern of a key (with %1$s placeholders) in the selected language. */
     String pattern(String key) {
         return patterns.getOrDefault(key, key);
     }
 
-    /** The message with arguments filled in. */
     String format(String key, Object... args) {
         String pattern = pattern(key);
         try {

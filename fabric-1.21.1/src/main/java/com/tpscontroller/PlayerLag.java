@@ -11,31 +11,13 @@ import java.lang.reflect.Modifier;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
-/**
- * Player lag: holds back the packets a player sends to the server, like a high ping.
- * <p>
- * Slowing down the server tick alone makes mobs and machines lag, but the server still answers players
- * within one tick, so chests open, hits land and chat arrives almost at once. This handler sits in the
- * player's network pipeline right before the game's packet handler and passes every packet on only after
- * the delay. The order of the packets is kept.
- * <p>
- * It uses only Netty and reflection by field type, so the same code works on every platform and version.
- */
 public final class PlayerLag {
     private static final String NAME = "tpscontroller_lag";
-    /** The game's own packet handler in the pipeline (the same name in every version). */
     private static final String GAME_HANDLER = "packet_handler";
 
     private PlayerLag() {
     }
 
-    /**
-     * Adds the delay to a player's connection.
-     *
-     * @param listener the player's packet listener (ServerGamePacketListenerImpl / ServerPlayNetworkHandler)
-     * @param delayMillis the current delay, asked again for every packet
-     * @return false if the connection could not be found
-     */
     public static boolean install(Object listener, LongSupplier delayMillis) {
         Channel channel = findChannel(listener);
         if (channel == null) {
@@ -50,7 +32,6 @@ public final class PlayerLag {
         return true;
     }
 
-    /** Takes the delay off a player's connection again (packets already held back still arrive). */
     public static void uninstall(Object listener) {
         Channel channel = findChannel(listener);
         if (channel != null) {
@@ -62,7 +43,6 @@ public final class PlayerLag {
         }
     }
 
-    /** Finds the Netty channel: listener -> connection -> channel, by field types only. */
     static Channel findChannel(Object listener) {
         for (Class<?> type = listener.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
             for (Field field : type.getDeclaredFields()) {
@@ -87,7 +67,6 @@ public final class PlayerLag {
                         }
                     }
                 } catch (ReflectiveOperationException | RuntimeException ignored) {
-                    // not this field
                 }
             }
         }
@@ -108,10 +87,8 @@ public final class PlayerLag {
         return null;
     }
 
-    /** Passes incoming packets on after the delay, in the same order. One per connection. */
     private static final class Delay extends ChannelInboundHandlerAdapter {
         private final LongSupplier delayMillis;
-        /** When the last held packet is due; only used on the channel's own thread. */
         private long lastDue;
 
         Delay(LongSupplier delayMillis) {
@@ -126,7 +103,6 @@ public final class PlayerLag {
                 ctx.fireChannelRead(msg);
                 return;
             }
-            // Never earlier than the packet before it, even if the delay just got shorter.
             long due = Math.max(now + delay, lastDue);
             lastDue = due;
             ctx.executor().schedule(() -> {
