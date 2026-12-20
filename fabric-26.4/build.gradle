@@ -4,7 +4,7 @@ plugins {
 }
 
 base {
-    archivesName = "tpscontroller-fabric-${project.minecraft_version}"
+    archivesName = "tpscontroller-fabric-26.3-26.4.1"
 }
 
 loom {
@@ -27,8 +27,8 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
     // Mod Menu is optional: compile against it, add it to the dev client only
-    compileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
-    localRuntime "com.terraformersmc:modmenu:${project.modmenu_version}"
+    compileOnly("com.terraformersmc:modmenu:${project.modmenu_version}") { transitive = false }
+    localRuntime("com.terraformersmc:modmenu:${project.modmenu_version}") { transitive = false }
 }
 
 processResources {

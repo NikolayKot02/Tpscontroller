@@ -1,9 +1,8 @@
 package com.tpscontroller;
 
 import com.mojang.brigadier.CommandDispatcher;
-import net.minecraft.commands.arguments.FloatArgument;
-import net.minecraft.commands.arguments.StringArgument;
-import net.minecraft.commands.suggestions.SuggestionProviders;
+import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -117,8 +116,8 @@ public class TpsController implements ModInitializer {
                         .executes(TpsController::info))
                 .then(Commands.literal("set")
                         .requires(PermissionPredicates.require(id(PERM_SET), ADMIN_LEVEL))
-                        .then(Commands.argument("tps", FloatArgument.floatArg(MIN_TPS, MAX_TPS))
-                                .executes(ctx -> setTps(ctx, FloatArgument.getFloat(ctx, "tps")))))
+                        .then(Commands.argument("tps", CommandCompat.floatArg(MIN_TPS, MAX_TPS))
+                                .executes(ctx -> setTps(ctx, FloatArgumentType.getFloat(ctx, "tps")))))
                 .then(Commands.literal("reset")
                         .requires(PermissionPredicates.require(id(PERM_RESET), ADMIN_LEVEL))
                         .executes(ctx -> setTps(ctx, DEFAULT_TPS)))
@@ -130,8 +129,8 @@ public class TpsController implements ModInitializer {
                 .then(Commands.literal("lang")
                         .requires(PermissionPredicates.require(id(PERM_LANG), ADMIN_LEVEL))
                         .executes(TpsController::showLanguage)
-                        .then(Commands.argument("language", StringArgument.word())
-                                .suggests(SuggestionProviders.serverOnly((server, ctx, builder) -> {
+                        .then(Commands.argument("language", CommandCompat.word())
+                                .suggests(CommandCompat.suggestions((ctx, builder) -> {
                                     String typed = builder.getRemainingLowerCase();
                                     for (String code : LANG.available()) {
                                         if (code.startsWith(typed)) {
@@ -140,7 +139,7 @@ public class TpsController implements ModInitializer {
                                     }
                                     return builder.buildFuture();
                                 }))
-                                .executes(ctx -> setLanguage(ctx, StringArgument.getString(ctx, "language")))))
+                                .executes(ctx -> setLanguage(ctx, StringArgumentType.getString(ctx, "language")))))
                 .then(Commands.literal("reload")
                         .requires(PermissionPredicates.require(id(PERM_RELOAD), ADMIN_LEVEL))
                         .executes(TpsController::reload)));

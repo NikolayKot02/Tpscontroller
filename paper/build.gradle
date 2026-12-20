@@ -13,7 +13,7 @@ repositories {
 
 dependencies {
     // Плагин для Paper 26.4 – 26.4.1
-    compileOnly 'io.papermc.paper:paper-api:26.4.build.71-alpha'
+    compileOnly 'io.papermc.paper:paper-api:26.3.build.277-stable'
 }
 
 java {

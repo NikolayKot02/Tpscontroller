@@ -1,7 +1,7 @@
 name: TpsController
 version: '${version}'
 main: com.tpscontroller.paper.TpsControllerPlugin
-api-version: '26.4'
+api-version: '26.3'
 description: "The /tps command sets the server TPS: real lag like an overloaded server, or smooth slow motion."
 authors: [NikolayKot02]
 softdepend: [LuckPerms]

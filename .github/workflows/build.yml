@@ -17,7 +17,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Java 21 — для версии 1.21.1, Java 25 — для 26.4 и запуска Gradle (последняя в списке — по умолчанию)
+      # Java 21 — для версии 1.21.1, Java 25 — для 26.x и запуска Gradle (последняя в списке — по умолчанию)
       - name: Set up Java
         uses: actions/setup-java@v4
         with:

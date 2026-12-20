@@ -101,10 +101,10 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         }
     }
 
-    /** Supported versions: 26.4 and 26.4.1. */
+    /** Supported versions: 26.3 - 26.4.1. */
     private static boolean isSupported() {
         String version = Bukkit.getMinecraftVersion();
-        return version.equals("26.4") || version.equals("26.4.1");
+        return version.equals("26.3") || version.equals("26.4") || version.equals("26.4.1");
     }
 
     /**

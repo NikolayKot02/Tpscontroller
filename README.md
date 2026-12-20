@@ -6,11 +6,11 @@ A Minecraft server mod/plugin: set the TPS (ticks per second) with a command and
 
 | File | Platform | Minecraft versions | Java |
 |---|---|---|---|
-| `tpscontroller-fabric-26.4-<version>.jar` | Fabric (+ Fabric API) | 26.4.x | 25 |
+| `tpscontroller-fabric-26.3-26.4.1-<version>.jar` | Fabric (+ Fabric API) | **26.3 – 26.4.1** | 25 |
 | `tpscontroller-fabric-1.21.1-<version>.jar` | Fabric (+ Fabric API) | 1.21.1 | 21 |
-| `tpscontroller-paper-<version>.jar` | Paper | **26.4 – 26.4.1** | 25 |
+| `tpscontroller-paper-<version>.jar` | Paper | **26.3 – 26.4.1** | 25 |
 
-The Paper plugin works on Paper 26.4 and 26.4.1. Older Paper versions refuse to load it, and on other 26.x versions it disables itself with a message in the console.
+The Fabric mod works on 26.3, 26.4 and 26.4.1 (one jar for all three). The Paper plugin works on Paper 26.3, 26.4 and 26.4.1. Older Paper versions refuse to load it, and on other 26.x versions it disables itself with a message in the console.
 
 ## Commands
 
@@ -43,7 +43,7 @@ Examples:
 - Players only see the subcommands they are allowed to use in tab completion.
 - **Paper:** works with LuckPerms and any other Bukkit permissions plugin. `tpscontroller.admin` gives all commands. The old `tpscontroller.use` permission still works and means the same as `tpscontroller.admin`.
 - **Fabric 1.21.1:** uses [fabric-permissions-api](https://github.com/lucko/fabric-permissions-api) (bundled in the mod jar), which LuckPerms for Fabric supports.
-- **Fabric 26.4:** uses Fabric API's permission API, which LuckPerms for Fabric 26.x supports.
+- **Fabric 26.3 – 26.4.1:** uses Fabric API's permission API, which LuckPerms for Fabric 26.x supports.
 
 On Paper the plugin replaces the built-in `/tps` command (it only displayed the TPS; `/tps` without arguments does the same).
 
@@ -94,7 +94,7 @@ Colors use the `&a`, `&c`, `&f`, `&7`, ... codes. Lines missing from a translati
 
 ## Building
 
-Requires Java 25 (to run Gradle, and for Fabric 26.4 and Paper) and Java 21 (for Fabric 1.21.1).
+Requires Java 25 (to run Gradle, and for Fabric 26.x and Paper) and Java 21 (for Fabric 1.21.1).
 
 ```bash
 ./gradlew build collectJars
@@ -104,8 +104,8 @@ All jar files end up in `build/libs/`.
 
 Project layout:
 - `fabric-1.21.1/` – Fabric mod for 1.21.1 (Yarn mappings); `src/client` – the Mod Menu settings screen
-- `fabric-26.4/` – Fabric mod for 26.4 (no mappings: the game is not obfuscated since 26.x); `src/client` – the Mod Menu settings screen
-- `paper/` – Paper plugin (compiled against the Paper 26.4 API)
+- `fabric-26.4/` – Fabric mod for 26.3 – 26.4.1, compiled against 26.3 (no mappings: the game is not obfuscated since 26.x); `src/client` – the Mod Menu settings screen
+- `paper/` – Paper plugin (compiled against the Paper 26.3 API)
 
 ### Building with GitHub Actions
 
