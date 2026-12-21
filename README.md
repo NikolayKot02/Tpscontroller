@@ -43,6 +43,7 @@ Examples:
 - Without a permissions mod/plugin, `/tps` works for everyone and the other commands need operator rights (permission level 2 on Fabric, `op` on Paper).
 - Players only see the subcommands they are allowed to use in tab completion.
 - **Paper:** works with LuckPerms and any other Bukkit permissions plugin. `tpscontroller.admin` gives all commands. The old `tpscontroller.use` permission still works and means the same as `tpscontroller.admin`.
+- `tpscontroller.update` (operators by default): get a chat message on join when a new version is out (see [Update check](#update-check)).
 - **Fabric 26.3 – 26.4.1:** uses Fabric API's permission API, which LuckPerms for Fabric 26.x supports.
 
 On Paper the plugin replaces the built-in `/tps` command (it only displayed the TPS; `/tps` without arguments does the same).
@@ -100,8 +101,19 @@ Config options:
 - `player-lag` – `true` (default) or `false`: in lag mode, also delay the players' actions (see [Modes](#modes))
 - `ping-mode` – which [ping mode](#ping-modes) file to use (default `default`)
 - `jitter` – how much the TPS jumps around the target, in percent (default `10`, `0` = off, up to `50`). Every second the server picks a new TPS near the target: with `jitter=10`, 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5. Never above 20 or below 1; at 20 TPS the server runs at a steady 20.
+- `update-check` – `true` (default) or `false`: check [Modrinth](https://modrinth.com/plugin/tps-controller) for a new version (see [Update check](#update-check))
 
 On Fabric, the old `config/tpscontroller.properties` from versions before 1.5.0 is migrated automatically, and the old language values `en` and `ru` become `auto`.
+
+## Update check
+
+On a server (Paper plugin, or the Fabric mod on a dedicated server) TPS Controller asks [Modrinth](https://modrinth.com/plugin/tps-controller) for a newer version on startup, after `/tps reload` and then every 12 hours. Beta versions count too. When one is found:
+- the server log shows the new version, your version and a download link;
+- admins (operators, or players with `tpscontroller.update`) get a chat message with a clickable download link when they join (and right away if they are online).
+
+The check runs in the background and never slows the server down. If Modrinth can't be reached, one warning is written to the log. Turn it off with `update-check=false` (Fabric) / `update-check: false` (Paper).
+
+On a Fabric client (singleplayer) the mod does not check by itself: [Mod Menu](https://modrinth.com/mod/modmenu) shows the update in its mod list.
 
 ## Mod Menu (Fabric)
 

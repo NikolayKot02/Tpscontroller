@@ -1,6 +1,9 @@
 package com.tpscontroller.paper;
 
 import com.destroystokyo.paper.event.server.ServerTickEndEvent;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
@@ -27,7 +30,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 
 /**
  * TPS Controller for Paper.
@@ -61,6 +67,11 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     private volatile Mode mode = Mode.LAG;
     /** In lag mode, also hold back the players' packets (like a high ping). */
     private volatile boolean playerLag = true;
+    private volatile boolean updateCheck = true;
+    private UpdateChecker updates;
+    private ScheduledExecutorService updateTimer;
+    private volatile String announcedVersion;
+    private static final long UPDATE_PERIOD_HOURS = 12;
     /** Ping modes: plugins/TpsController/ping-modes/*.yml, "TPS: delay in ms" per line. */
     private PingModes ping;
     private volatile int jitter = DEFAULT_JITTER;
@@ -109,10 +120,12 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
                 getLogger().info(plain("log-restored", "tps", format(targetTps), "mode", modeName()));
             }
         });
+        startUpdateChecks();
     }
 
     @Override
     public void onDisable() {
+        stopUpdateChecks();
         if (isSupported()) {
             Bukkit.getServerTickManager().setTickRate(DEFAULT_TPS);
         }
@@ -134,6 +147,50 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         installPlayerLag(event.getPlayer());
+        notifyUpdate(event.getPlayer());
+    }
+
+    /** Asks Modrinth for a newer version now and then every 12 hours (off the main thread). */
+    private synchronized void startUpdateChecks() {
+        stopUpdateChecks();
+        if (!updateCheck) {
+            return;
+        }
+        if (updates == null) {
+            updates = new UpdateChecker("paper", Bukkit.getMinecraftVersion(), getPluginMeta().getVersion(), getLogger()::warning);
+        }
+        updateTimer = Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, "TPS Controller update check");
+            thread.setDaemon(true);
+            return thread;
+        });
+        updateTimer.scheduleAtFixedRate(() -> updates.check().thenAccept(update -> {
+            if (update == null || update.version().equals(announcedVersion) || !isEnabled()) {
+                return;
+            }
+            announcedVersion = update.version();
+            getLogger().info(plain("update-log", "version", update.version(), "current", updates.currentVersion(), "url", update.url()));
+            Bukkit.getScheduler().runTask(this, () -> Bukkit.getOnlinePlayers().forEach(this::notifyUpdate));
+        }), 5, UPDATE_PERIOD_HOURS * 3600, TimeUnit.SECONDS);
+    }
+
+    private synchronized void stopUpdateChecks() {
+        if (updateTimer != null) {
+            updateTimer.shutdownNow();
+            updateTimer = null;
+        }
+    }
+
+    /** Tells an admin (permission tpscontroller.update) that a newer version is out, with a link. */
+    private void notifyUpdate(Player player) {
+        UpdateChecker.Update update = updates == null || !updateCheck ? null : updates.latest();
+        if (update == null || !player.hasPermission("tpscontroller.update")) {
+            return;
+        }
+        player.sendMessage(msg("update-available", "version", update.version(), "current", updates.currentVersion()));
+        player.sendMessage(LegacyComponentSerializer.legacySection().deserialize(msg("update-download"))
+                .clickEvent(ClickEvent.openUrl(update.url()))
+                .hoverEvent(HoverEvent.showText(net.kyori.adventure.text.Component.text(update.url()))));
     }
 
     /** How long the players' packets are held back now, in milliseconds, from the selected ping mode file. */
@@ -263,6 +320,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         targetTps = Float.isNaN(saved) ? DEFAULT_TPS : Math.max(MIN_TPS, Math.min(MAX_TPS, saved));
         mode = Mode.parse(getConfig().getString("mode"));
         playerLag = getConfig().getBoolean("player-lag", true);
+        updateCheck = getConfig().getBoolean("update-check", true);
         String pingMode = getConfig().getString("ping-mode", PingModes.DEFAULT);
         if (!ping.load(pingMode)) {
             getLogger().warning("Unknown ping mode '" + pingMode + "', using " + PingModes.DEFAULT);
@@ -550,6 +608,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
             case "reload" -> {
                 loadSettings();
                 apply();
+                startUpdateChecks();
                 sender.sendMessage(msg("reload-done", "tps", format(targetTps), "mode", modeName(), "language", language));
             }
             default -> sender.sendMessage(msg("usage", "label", label));

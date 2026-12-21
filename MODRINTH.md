@@ -35,6 +35,7 @@ Use it for challenges and videos, to test farms and redstone at low TPS, to show
 - **LuckPerms** support: a permission node for every command
 - **Config file** that you can edit by hand and apply with `/tps reload`
 - **Translatable:** English and Russian built in, add your own language with one file
+- **Update notifications**: the server log and admins in chat are told when a new version is out on Modrinth (beta versions included)
 - **Mod Menu** settings screen (Fabric)
 - Works on **Fabric** and **Paper**
 
@@ -103,6 +104,7 @@ Without a permissions plugin, `/tps` works for everyone and every other command 
 | `tpscontroller.command.lang` | `/tps lang` |
 | `tpscontroller.command.ping` | `/tps ping` |
 | `tpscontroller.command.reload` | `/tps reload` |
+| `tpscontroller.update` | get a chat message on join when a new version is out |
 
 On Paper, `tpscontroller.admin` gives all of them at once.
 
@@ -121,6 +123,7 @@ Example: `/lp group moderator permission set tpscontroller.command.set true`
 | `player-lag` | `true` (players lag too in lag mode) or `false` |
 | `ping-mode` | which ping mode to use: `default`, `light`, `heavy` or your own |
 | `jitter` | how much the TPS jumps around the target, in percent: `10` (default) means 10 TPS jumps between 9 and 11; `0` turns it off |
+| `update-check` | `true` (default): check Modrinth for a new version every 12 hours; `false`: never check |
 | `language` | message language |
 
 The config is created on the first start with every option explained. When you update, new options are added to your config automatically, and your values stay. After editing the file by hand, run `/tps reload`.
@@ -163,6 +166,13 @@ ping-mode=default
 # 10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).
 # 0 turns it off. At 20 TPS the server always runs at a steady 20. From 0 to 50.
 jitter=10
+
+# Update check: once every 12 hours ask Modrinth whether a newer version is out.
+# If so, it is written to the server log, and admins (operators or the permission
+# tpscontroller.update) get a message with a download link when they join.
+#   true  - check for updates
+#   false - never check
+update-check=true
 ```
 
 </details>
@@ -202,6 +212,13 @@ ping-mode: default
 # 10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).
 # 0 turns it off. At 20 TPS the server always runs at a steady 20. From 0 to 50.
 jitter: 10
+
+# Update check: once every 12 hours ask Modrinth whether a newer version is out.
+# If so, it is written to the server log, and admins (operators or the permission
+# tpscontroller.update) get a message with a download link when they join.
+#   true  - check for updates
+#   false - never check
+update-check: true
 ```
 
 </details>

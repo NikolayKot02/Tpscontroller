@@ -33,6 +33,9 @@ language-unknown: "&cНеизвестный язык: {language}. Доступн
 ping-current: "&aРежим пинга: &f{ping-mode} &7| Доступные: {available}"
 ping-changed: "&aРежим пинга изменён на &f{ping-mode}"
 ping-unknown: "&cНеизвестный режим пинга: {ping-mode}. Доступные: {available}"
+update-available: "&eВышла новая версия TPS Controller: &f{version} &7(у вас {current})"
+update-download: "&b&n[Скачать на Modrinth]"
+update-log: "Вышла новая версия TPS Controller: {version} (у вас {current}). Скачать: {url}"
 reload-done: "&aНастройки TPS Controller перезагружены (TPS: &f{tps}&a, режим: &f{mode}&a, язык: &f{language}&a)"
 
 log-restored: "Восстановлен TPS: {tps} (режим: {mode})"
