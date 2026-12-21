@@ -30,6 +30,7 @@ Use it for challenges and videos, to test farms and redstone at low TPS, to show
   - **Slow motion**: the whole game runs smoothly but slower
 - **Jumpy TPS**: the TPS jumps around your value, e.g. 10 TPS jumps between 9 and 11, like on a real struggling server
 - **Players lag too** in lag mode: chests open late, hits land late, blocks break with a delay, like a high ping
+- **Ping modes**: choose how much players lag at each TPS, or write your own mode in a simple file
 - `/tps` shows the current TPS to everyone; `/tps info` shows the details to admins
 - **LuckPerms** support: a permission node for every command
 - **Config file** that you can edit by hand and apply with `/tps reload`
@@ -47,6 +48,7 @@ Use it for challenges and videos, to test farms and redstone at low TPS, to show
 | `/tps reset` | Back to the normal 20 TPS | operators |
 | `/tps mode lag` / `slow` | Switch the mode | operators |
 | `/tps lang <language>` | Change the message language | operators |
+| `/tps ping <mode>` | Change the ping mode (how much players lag) | operators |
 | `/tps reload` | Reload the config and language files | operators |
 
 ### Modes
@@ -61,9 +63,31 @@ Use it for challenges and videos, to test farms and redstone at low TPS, to show
 |---|---|---|---|---|---|---|
 | Player delay | none | 100 ms | 200 ms | 500 ms | 800 ms | 1 s |
 
-If only the world should lag, turn the player delay off with `player-lag=false` in the config.
+These are the numbers of the `default` [ping mode](#ping-modes); you can pick another one or make your own. If only the world should lag, turn the player delay off with `player-lag=false` in the config.
 
 **Slow motion** uses Minecraft's built-in tick rate (the same as `/tick rate`). Players are told the new speed, so everything moves smoothly but slower, without any stuttering.
+
+### Ping modes
+
+How much the players lag at each TPS is set by a **ping mode**: a small file in the `ping-modes` folder next to the config. Three are built in, and you can make your own.
+
+| TPS | 20 | 15 | 10 | 5 | 2 | 1 |
+|---|---|---|---|---|---|---|
+| `default` | none | 100 ms | 200 ms | 500 ms | 800 ms | 1 s |
+| `light` | none | 50 ms | 100 ms | 250 ms | 400 ms | 500 ms |
+| `heavy` | none | 150 ms | 400 ms | 1 s | 1.6 s | 2 s |
+
+Switch with `/tps ping heavy`. A mode file is just "TPS: delay in ms", one line each:
+
+```yaml
+20: 0
+10: 200
+5: 500
+2: 800
+1: 1000
+```
+
+Between the lines the delay changes smoothly. To make your own, copy `default.yml` to e.g. `my-mode.yml`, change the numbers and run `/tps ping my-mode`.
 
 ### Permissions (LuckPerms)
 
@@ -77,6 +101,7 @@ Without a permissions plugin, `/tps` works for everyone and every other command 
 | `tpscontroller.command.reset` | `/tps reset` |
 | `tpscontroller.command.mode` | `/tps mode` |
 | `tpscontroller.command.lang` | `/tps lang` |
+| `tpscontroller.command.ping` | `/tps ping` |
 | `tpscontroller.command.reload` | `/tps reload` |
 
 On Paper, `tpscontroller.admin` gives all of them at once.
@@ -87,14 +112,99 @@ Example: `/lp group moderator permission set tpscontroller.command.set true`
 
 - Fabric: `config/tpscontroller/config.properties`
 - Paper: `plugins/TpsController/config.yml`
+- Ping modes: the `ping-modes` folder next to the config
 
 | Option | Values |
 |---|---|
 | `tps` | the target TPS, 1 to 20 |
 | `mode` | `lag` or `slow` |
 | `player-lag` | `true` (players lag too in lag mode) or `false` |
+| `ping-mode` | which ping mode to use: `default`, `light`, `heavy` or your own |
 | `jitter` | how much the TPS jumps around the target, in percent: `10` (default) means 10 TPS jumps between 9 and 11; `0` turns it off |
 | `language` | message language |
+
+The config is created on the first start with every option explained. When you update, new options are added to your config automatically, and your values stay. After editing the file by hand, run `/tps reload`.
+
+<details>
+<summary>Fabric: <code>config/tpscontroller/config.properties</code></summary>
+
+```properties
+# TPS Controller configuration
+# You can edit this file and run /tps reload, or use the /tps commands.
+
+# Message language:
+#   auto  - every player who has the mod sees messages in their own Minecraft language
+#           (players without the mod and the console see English)
+#   en_us, ru_ru, ... - everyone sees this language
+#   your own: copy lang/en_us.json to e.g. lang/de_de.json, translate it and set de_de
+language=auto
+
+# Target TPS, from 1 to 20
+tps=20
+
+# Mode:
+#   lag  - the server stutters like an overloaded one (rubber-banding, teleporting mobs)
+#   slow - the game runs smoothly but slower, like slow motion
+mode=lag
+
+# Player lag (lag mode only): players' actions reach the server late, like a high ping,
+# so chests open, hits land and blocks break with a delay. How long: see ping-mode below.
+#   true  - players lag too
+#   false - only the world lags (mobs, redstone, plants), players act at once
+player-lag=true
+
+# Ping mode: how long the players' actions are delayed at each TPS, from a file in the
+# ping-modes folder. Built in: default, light (half the lag), heavy (twice the lag).
+# Your own: copy ping-modes/default.yml to e.g. ping-modes/my-mode.yml, change the
+# numbers and set my-mode here or with /tps ping my-mode.
+ping-mode=default
+
+# Jitter: the TPS jumps around the target, a new value every second, in percent of the target.
+# 10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).
+# 0 turns it off. At 20 TPS the server always runs at a steady 20. From 0 to 50.
+jitter=10
+```
+
+</details>
+
+<details>
+<summary>Paper: <code>plugins/TpsController/config.yml</code></summary>
+
+```yaml
+# TPS Controller configuration
+# You can edit this file and run /tps reload, or use the /tps commands.
+
+# Message language: a file name from the lang folder
+# (en, ru, or your own: copy lang/en.yml to lang/de.yml, translate it and set "de")
+language: en
+
+# Target TPS, from 1 to 20
+tps: 20.0
+
+# Mode:
+#   lag  - the server stutters like an overloaded one (rubber-banding, teleporting mobs)
+#   slow - the game runs smoothly but slower, like slow motion
+mode: lag
+
+# Player lag (lag mode only): players' actions reach the server late, like a high ping,
+# so chests open, hits land and blocks break with a delay. How long: see ping-mode below.
+#   true  - players lag too
+#   false - only the world lags (mobs, redstone, plants), players act at once
+player-lag: true
+
+# Ping mode: how long the players' actions are delayed at each TPS, from a file in the
+# ping-modes folder. Built in: default, light (half the lag), heavy (twice the lag).
+# Your own: copy ping-modes/default.yml to e.g. ping-modes/my-mode.yml, change the
+# numbers and set my-mode here or with /tps ping my-mode.
+ping-mode: default
+
+# Jitter: the TPS jumps around the target, a new value every second, in percent of the target.
+# 10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).
+# 0 turns it off. At 20 TPS the server always runs at a steady 20. From 0 to 50.
+jitter: 10
+```
+
+</details>
 
 ### Languages
 

@@ -55,12 +55,14 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     private static final String DEFAULT_LANGUAGE = "en";
     private static final String[] BUILTIN_LANGUAGES = {"en", "ru"};
     /** Subcommands; each needs tpscontroller.command.<name> (operators by default, LuckPerms-friendly). */
-    private static final List<String> SUBCOMMANDS = List.of("info", "set", "reset", "mode", "lang", "reload");
+    private static final List<String> SUBCOMMANDS = List.of("info", "set", "reset", "mode", "lang", "ping", "reload");
 
     private volatile float targetTps = DEFAULT_TPS;
     private volatile Mode mode = Mode.LAG;
     /** In lag mode, also hold back the players' packets (like a high ping). */
     private volatile boolean playerLag = true;
+    /** Ping modes: plugins/TpsController/ping-modes/*.yml, "TPS: delay in ms" per line. */
+    private PingModes ping;
     private volatile int jitter = DEFAULT_JITTER;
     private volatile float currentTps = DEFAULT_TPS;
     private long lastJitterNanos;
@@ -134,31 +136,12 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         installPlayerLag(event.getPlayer());
     }
 
-    /**
-     * How long the players' packets are held back now, in milliseconds.
-     * Fixed points: 20 TPS - none, 10 TPS - 200 ms, 5 TPS - 500 ms, 2 TPS - 800 ms, 1 TPS - 1 s;
-     * between them the delay changes smoothly.
-     */
+    /** How long the players' packets are held back now, in milliseconds, from the selected ping mode file. */
     private long playerDelayMillis() {
-        if (mode != Mode.LAG || !playerLag || targetTps >= DEFAULT_TPS) {
+        if (mode != Mode.LAG || !playerLag) {
             return 0;
         }
-        return delayForTps(targetTps);
-    }
-
-    /** TPS and player delay (ms) at the fixed points, from high TPS to low. */
-    private static final float[][] DELAY_POINTS = {{20, 0}, {10, 200}, {5, 500}, {2, 800}, {1, 1000}};
-
-    static long delayForTps(float tps) {
-        for (int i = 1; i < DELAY_POINTS.length; i++) {
-            float[] high = DELAY_POINTS[i - 1];
-            float[] low = DELAY_POINTS[i];
-            if (tps >= low[0]) {
-                float part = (high[0] - tps) / (high[0] - low[0]);
-                return Math.round(high[1] + part * (low[1] - high[1]));
-            }
-        }
-        return Math.round(DELAY_POINTS[DELAY_POINTS.length - 1][1]);
+        return ping.delayFor(targetTps);
     }
 
     /** The player's packet listener (ServerGamePacketListenerImpl); Paper 26.x runs with Mojang names. */
@@ -270,12 +253,21 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     // ---------------------------------------------------------------- settings
 
     private void loadSettings() {
+        if (ping == null) {
+            ping = new PingModes(new File(getDataFolder(), "ping-modes").toPath(), getLogger()::warning);
+        }
+        ping.init();
         updateFiles();
         reloadConfig();
         float saved = (float) getConfig().getDouble("tps", DEFAULT_TPS);
         targetTps = Float.isNaN(saved) ? DEFAULT_TPS : Math.max(MIN_TPS, Math.min(MAX_TPS, saved));
         mode = Mode.parse(getConfig().getString("mode"));
         playerLag = getConfig().getBoolean("player-lag", true);
+        String pingMode = getConfig().getString("ping-mode", PingModes.DEFAULT);
+        if (!ping.load(pingMode)) {
+            getLogger().warning("Unknown ping mode '" + pingMode + "', using " + PingModes.DEFAULT);
+            ping.load(PingModes.DEFAULT);
+        }
         jitter = Math.max(0, Math.min(MAX_JITTER, getConfig().getInt("jitter", DEFAULT_JITTER)));
         String code = getConfig().getString("language", DEFAULT_LANGUAGE);
         if (!loadLanguage(code)) {
@@ -288,6 +280,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         getConfig().set("tps", (double) targetTps);
         getConfig().set("mode", mode.id);
         getConfig().set("language", language);
+        getConfig().set("ping-mode", ping.current());
         saveConfig();
     }
 
@@ -480,7 +473,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
                 sender.sendMessage(msg("status", "target", format(targetTps),
                         "actual", String.format(Locale.ROOT, "%.1f", actualTps()), "mode", modeName()));
                 long delay = playerDelayMillis();
-                sender.sendMessage(delay > 0 ? msg("status-player-lag", "delay", String.valueOf(delay)) : msg("status-player-lag-off"));
+                sender.sendMessage(delay > 0 ? msg("status-player-lag", "delay", String.valueOf(delay), "ping-mode", ping.current()) : msg("status-player-lag-off"));
                 sender.sendMessage(jitterActive()
                         ? msg("status-jitter", "jitter", String.valueOf(jitter), "low", format(jitterLow()), "high", format(jitterHigh()))
                         : msg("status-jitter-off"));
@@ -540,6 +533,20 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
                 save();
                 sender.sendMessage(msg("language-changed", "language", language));
             }
+            case "ping" -> {
+                if (args.length < 2) {
+                    sender.sendMessage(msg("ping-current", "ping-mode", ping.current(),
+                            "available", String.join(", ", ping.available())));
+                    return true;
+                }
+                if (!ping.load(args[1])) {
+                    sender.sendMessage(msg("ping-unknown", "ping-mode", args[1],
+                            "available", String.join(", ", ping.available())));
+                    return true;
+                }
+                save();
+                sender.sendMessage(msg("ping-changed", "ping-mode", ping.current()));
+            }
             case "reload" -> {
                 loadSettings();
                 apply();
@@ -570,6 +577,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
                 case "set" -> List.of("1", "5", "10", "15", "20");
                 case "mode" -> List.of("lag", "slow");
                 case "lang", "language" -> availableLanguages();
+                case "ping" -> ping.available();
                 default -> List.of();
             };
         }

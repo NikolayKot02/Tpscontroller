@@ -1,7 +1,7 @@
 {
   "tpscontroller.status.simple": "§aTPS сервера: §f%1$s",
   "tpscontroller.status": "§aЦелевой TPS: §f%1$s §7| §aФактический: §f%2$s §7| §aРежим: §f%3$s",
-  "tpscontroller.status.player_lag": "§aЗадержка игроков: §f%1$s мс",
+  "tpscontroller.status.player_lag": "§aЗадержка игроков: §f%1$s мс §7(режим пинга: %2$s)",
   "tpscontroller.status.player_lag.off": "§aЗадержка игроков: §fвыкл",
   "tpscontroller.status.jitter": "§aСкачки TPS: §f±%1$s%% §7(%2$s – %3$s TPS)",
   "tpscontroller.status.jitter.off": "§aСкачки TPS: §fвыкл",
@@ -17,6 +17,9 @@
   "tpscontroller.language.current": "§aЯзык: §f%1$s §7| Доступные: %2$s",
   "tpscontroller.language.changed": "§aЯзык изменён на §f%1$s",
   "tpscontroller.language.unknown": "§cНеизвестный язык: %1$s. Доступные: %2$s",
+  "tpscontroller.ping.current": "§aРежим пинга: §f%1$s §7| Доступные: %2$s",
+  "tpscontroller.ping.changed": "§aРежим пинга изменён на §f%1$s",
+  "tpscontroller.ping.unknown": "§cНеизвестный режим пинга: %1$s. Доступные: %2$s",
   "tpscontroller.reload.done": "§aНастройки TPS Controller перезагружены (TPS: §f%1$s§a, режим: §f%2$s§a, язык: §f%3$s§a)",
   "tpscontroller.log.restored": "Восстановлен TPS: %1$s (режим: %2$s)",
   "tpscontroller.screen.title": "TPS Controller",

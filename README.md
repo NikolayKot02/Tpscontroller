@@ -26,7 +26,9 @@ The Fabric mod works on 26.3, 26.4 and 26.4.1 (one jar for all three). The Paper
 | `/tps mode slow` | "Slow motion" mode | `tpscontroller.command.mode` | operators |
 | `/tps lang` | Show the current language and the available ones | `tpscontroller.command.lang` | operators |
 | `/tps lang <language>` | Change the message language, e.g. `/tps lang ru_ru` (Fabric) or `/tps lang ru` (Paper) | `tpscontroller.command.lang` | operators |
-| `/tps reload` | Reload the config and language files after editing them by hand | `tpscontroller.command.reload` | operators |
+| `/tps ping` | Show the current ping mode and the available ones | `tpscontroller.command.ping` | operators |
+| `/tps ping <mode>` | Change the ping mode, e.g. `/tps ping heavy` (see [Ping modes](#ping-modes)) | `tpscontroller.command.ping` | operators |
+| `/tps reload` | Reload the config, language and ping mode files after editing them by hand | `tpscontroller.command.reload` | operators |
 
 ## Permissions (LuckPerms)
 
@@ -50,8 +52,34 @@ The maximum is 20 TPS (normal game speed); you can't go higher. If a saved value
 ## Modes
 
 - **Lag (`lag`, default)** – the server behaves like an overloaded one. Every tick is made artificially longer while players don't know about it: rubber-banding when walking, mobs stutter and teleport, broken blocks come back, and the console prints `Can't keep up! Is the server overloaded?`.
-  Players lag too: their actions reach the server late, like a high ping, so chests open, hits land and blocks break with a delay. The delay depends on the TPS: 10 TPS – 200 ms, 5 TPS – 500 ms, 2 TPS – 800 ms, 1 TPS – 1 second, 20 TPS – none; in between it changes smoothly (e.g. 15 TPS – 100 ms). Turn it off with `player-lag` in the config if only the world (mobs, redstone, plants) should lag.
+  Players lag too: their actions reach the server late, like a high ping, so chests open, hits land and blocks break with a delay. How long depends on the TPS and the [ping mode](#ping-modes); with the default one: 10 TPS – 200 ms, 5 TPS – 500 ms, 2 TPS – 800 ms, 1 TPS – 1 second, 20 TPS – none. Turn it off with `player-lag` in the config if only the world (mobs, redstone, plants) should lag.
 - **Slow motion (`slow`)** – uses Minecraft's built-in tick rate (like `/tick rate`). The server tells players the new TPS and the game runs smoothly but slower, like slow motion, without stuttering.
+
+## Ping modes
+
+A ping mode says how long the players' actions are delayed at each TPS in lag mode. Each mode is a file in the `ping-modes` folder next to the config (Fabric: `config/tpscontroller/ping-modes/`, Paper: `plugins/TpsController/ping-modes/`). The file name is the mode name.
+
+Built-in modes (created in the folder on the first start):
+
+| TPS | 20 | 15 | 10 | 5 | 2 | 1 |
+|---|---|---|---|---|---|---|
+| `default` | none | 100 ms | 200 ms | 500 ms | 800 ms | 1 s |
+| `light` | none | 50 ms | 100 ms | 250 ms | 400 ms | 500 ms |
+| `heavy` | none | 150 ms | 400 ms | 1 s | 1.6 s | 2 s |
+
+A mode file is just "TPS: delay in milliseconds", one line each, for example `default.yml`:
+
+```yaml
+20: 0
+10: 200
+5: 500
+2: 800
+1: 1000
+```
+
+Between the lines the delay changes smoothly (7.5 TPS gives 350 ms here). Above the highest TPS in the file the delay of that line is used, below the lowest TPS the delay of the lowest line. Lines starting with `#` are comments.
+
+**Your own mode:** copy `default.yml` in the same folder, e.g. to `my-mode.yml`, change the numbers and select it with `/tps ping my-mode` (or `ping-mode` in the config). After editing a mode file, run `/tps reload`. A wrong line is skipped with a warning in the console.
 
 ## Config
 
@@ -63,12 +91,14 @@ When you update the mod/plugin, new options are added to your config and new tex
 |---|---|---|
 | Config | `config/tpscontroller/config.properties` | `plugins/TpsController/config.yml` |
 | Languages | `config/tpscontroller/lang/*.json` | `plugins/TpsController/lang/*.yml` |
+| Ping modes | `config/tpscontroller/ping-modes/*.yml` | `plugins/TpsController/ping-modes/*.yml` |
 
 Config options:
 - `language` – message language (Fabric: `auto` by default, i.e. the game language; Paper: `en` by default)
 - `tps` – target TPS, from 1 to 20
 - `mode` – `lag` or `slow`
 - `player-lag` – `true` (default) or `false`: in lag mode, also delay the players' actions (see [Modes](#modes))
+- `ping-mode` – which [ping mode](#ping-modes) file to use (default `default`)
 - `jitter` – how much the TPS jumps around the target, in percent (default `10`, `0` = off, up to `50`). Every second the server picks a new TPS near the target: with `jitter=10`, 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5. Never above 20 or below 1; at 20 TPS the server runs at a steady 20.
 
 On Fabric, the old `config/tpscontroller.properties` from versions before 1.5.0 is migrated automatically, and the old language values `en` and `ru` become `auto`.

@@ -8,7 +8,7 @@ softdepend: [LuckPerms]
 commands:
   tps:
     description: Show or change the server TPS
-    usage: "/tps [info|set <tps>|reset|mode <lag|slow>|lang <language>|reload]"
+    usage: "/tps [info|set <tps>|reset|mode <lag|slow>|lang <language>|ping <mode>|reload]"
     permission: tpscontroller.command.tps
 permissions:
   tpscontroller.command.tps:
@@ -29,6 +29,9 @@ permissions:
   tpscontroller.command.lang:
     description: "/tps lang [language]"
     default: op
+  tpscontroller.command.ping:
+    description: "/tps ping [mode] - the ping mode: how much players lag at each TPS"
+    default: op
   tpscontroller.command.reload:
     description: "/tps reload"
     default: op
@@ -42,6 +45,7 @@ permissions:
       tpscontroller.command.reset: true
       tpscontroller.command.mode: true
       tpscontroller.command.lang: true
+      tpscontroller.command.ping: true
       tpscontroller.command.reload: true
   tpscontroller.use:
     description: Old permission (before 1.8.0), same as tpscontroller.admin

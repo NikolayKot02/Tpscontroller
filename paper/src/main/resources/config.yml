@@ -14,11 +14,16 @@ tps: 20.0
 mode: lag
 
 # Player lag (lag mode only): players' actions reach the server late, like a high ping,
-# so chests open, hits land and blocks break with a delay:
-# 10 TPS - 200 ms, 5 TPS - 500 ms, 2 TPS - 800 ms, 1 TPS - 1 s, 20 TPS - none.
+# so chests open, hits land and blocks break with a delay. How long: see ping-mode below.
 #   true  - players lag too
 #   false - only the world lags (mobs, redstone, plants), players act at once
 player-lag: true
+
+# Ping mode: how long the players' actions are delayed at each TPS, from a file in the
+# ping-modes folder. Built in: default, light (half the lag), heavy (twice the lag).
+# Your own: copy ping-modes/default.yml to e.g. ping-modes/my-mode.yml, change the
+# numbers and set my-mode here or with /tps ping my-mode.
+ping-mode: default
 
 # Jitter: the TPS jumps around the target, a new value every second, in percent of the target.
 # 10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).

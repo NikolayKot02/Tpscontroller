@@ -4,7 +4,7 @@
 
 status-simple: "&aTPS сервера: &f{tps}"
 status: "&aЦелевой TPS: &f{target} &7| &aФактический: &f{actual} &7| &aРежим: &f{mode}"
-status-player-lag: "&aЗадержка игроков: &f{delay} мс"
+status-player-lag: "&aЗадержка игроков: &f{delay} мс &7(режим пинга: {ping-mode})"
 status-player-lag-off: "&aЗадержка игроков: &fвыкл"
 status-jitter: "&aСкачки TPS: &f±{jitter}% &7({low} – {high} TPS)"
 status-jitter-off: "&aСкачки TPS: &fвыкл"
@@ -13,7 +13,7 @@ tps-set: "&aTPS сервера установлен на &f{tps} &7(режим: 
 
 no-permission: "&cУ вас нет прав на эту команду."
 
-usage: "&cИспользование: /{label} [info | set <tps> | reset | mode <lag|slow> | lang <язык> | reload]"
+usage: "&cИспользование: /{label} [info | set <tps> | reset | mode <lag|slow> | lang <язык> | ping <режим> | reload]"
 usage-set: "&cИспользование: /{label} set <{min}-{max}>"
 not-a-number: "&cЭто не число: {value}"
 out-of-range: "&cTPS должен быть от {min} до {max}"
@@ -30,6 +30,9 @@ language-current: "&aЯзык: &f{language} &7| Доступные: {available}"
 language-changed: "&aЯзык изменён на &f{language}"
 language-unknown: "&cНеизвестный язык: {language}. Доступные: {available}"
 
+ping-current: "&aРежим пинга: &f{ping-mode} &7| Доступные: {available}"
+ping-changed: "&aРежим пинга изменён на &f{ping-mode}"
+ping-unknown: "&cНеизвестный режим пинга: {ping-mode}. Доступные: {available}"
 reload-done: "&aНастройки TPS Controller перезагружены (TPS: &f{tps}&a, режим: &f{mode}&a, язык: &f{language}&a)"
 
 log-restored: "Восстановлен TPS: {tps} (режим: {mode})"

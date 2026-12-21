@@ -1,0 +1,15 @@
+# Ping mode "default": the standard lag.
+# How long the players' actions are delayed at each TPS (lag mode only, with player-lag on).
+#
+# Each line is "TPS: delay in milliseconds". Between the lines the delay changes smoothly
+# (with "10: 200" and "5: 500", 7.5 TPS gives 350 ms). Above the highest TPS in the file the
+# delay of that line is used, below the lowest TPS the delay of the lowest line.
+#
+# Your own mode: copy this file in the same folder, e.g. to my-mode.yml, change the numbers
+# and select it with /tps ping my-mode (or ping-mode in the config), then /tps reload after edits.
+
+20: 0
+10: 200
+5: 500
+2: 800
+1: 1000
