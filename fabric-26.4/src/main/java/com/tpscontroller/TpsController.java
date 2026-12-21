@@ -44,9 +44,10 @@ public class TpsController implements ModInitializer {
     private static final Path CONFIG = DIR.resolve("config.properties");
     private static final Path OLD_CONFIG = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID + ".properties");
 
-    private static final String[] CONFIG_KEYS = {"language", "tps", "mode", "player-lag", "jitter"};
+    private static final String[] CONFIG_KEYS = {"language", "tps", "mode", "player-lag", "ping-mode", "jitter"};
 
     private static final Lang LANG = new Lang(DIR.resolve("lang"));
+    private static final PingModes PING = new PingModes(DIR.resolve("ping-modes"), text -> LOGGER.warn("[TPS Controller] {}", text));
 
     private static volatile float targetTps = DEFAULT_TPS;
     private static volatile Mode mode = Mode.LAG;
@@ -61,6 +62,7 @@ public class TpsController implements ModInitializer {
     @Override
     public void onInitialize() {
         LANG.init();
+        PING.init();
         loadConfig();
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> register(dispatcher));
@@ -94,6 +96,7 @@ public class TpsController implements ModInitializer {
     public static final String PERM_RESET = "tpscontroller.command.reset";
     public static final String PERM_MODE = "tpscontroller.command.mode";
     public static final String PERM_LANG = "tpscontroller.command.lang";
+    public static final String PERM_PING = "tpscontroller.command.ping";
     public static final String PERM_RELOAD = "tpscontroller.command.reload";
     private static final PermissionLevel ADMIN_LEVEL = PermissionLevel.GAMEMASTERS;
 
@@ -134,6 +137,20 @@ public class TpsController implements ModInitializer {
                                     return builder.buildFuture();
                                 }))
                                 .executes(ctx -> setLanguage(ctx, StringArgumentType.getString(ctx, "language")))))
+                .then(Commands.literal("ping")
+                        .requires(PermissionPredicates.require(id(PERM_PING), ADMIN_LEVEL))
+                        .executes(TpsController::showPingMode)
+                        .then(Commands.argument("ping_mode", CommandCompat.word())
+                                .suggests(CommandCompat.suggestions((ctx, builder) -> {
+                                    String typed = builder.getRemainingLowerCase();
+                                    for (String name : PING.available()) {
+                                        if (name.startsWith(typed)) {
+                                            builder.suggest(name);
+                                        }
+                                    }
+                                    return builder.buildFuture();
+                                }))
+                                .executes(ctx -> setPingMode(ctx, StringArgumentType.getString(ctx, "ping_mode")))))
                 .then(Commands.literal("reload")
                         .requires(PermissionPredicates.require(id(PERM_RELOAD), ADMIN_LEVEL))
                         .executes(TpsController::reload)));
@@ -151,7 +168,7 @@ public class TpsController implements ModInitializer {
     private static int info(CommandContext<CommandSourceStack> ctx) {
         reply(ctx, message("status", format(targetTps), String.format(Locale.ROOT, "%.1f", METER.tps()), modeName()), false);
         long delay = playerDelayMillis();
-        reply(ctx, delay > 0 ? message("status.player_lag", String.valueOf(delay)) : message("status.player_lag.off"), false);
+        reply(ctx, delay > 0 ? message("status.player_lag", String.valueOf(delay), PING.current()) : message("status.player_lag.off"), false);
         reply(ctx, jitterActive() ? message("status.jitter", String.valueOf(jitter), format(jitterLow()), format(jitterHigh())) : message("status.jitter.off"), false);
         reply(ctx, message("status.language", languageName()), false);
         return (int) targetTps;
@@ -194,8 +211,24 @@ public class TpsController implements ModInitializer {
         return 1;
     }
 
+    private static int showPingMode(CommandContext<CommandSourceStack> ctx) {
+        reply(ctx, message("ping.current", PING.current(), String.join(", ", PING.available())), false);
+        return 1;
+    }
+
+    private static int setPingMode(CommandContext<CommandSourceStack> ctx, String name) {
+        if (!PING.load(name)) {
+            reply(ctx, message("ping.unknown", name, String.join(", ", PING.available())), false);
+            return 0;
+        }
+        saveConfig();
+        reply(ctx, message("ping.changed", PING.current()), true);
+        return 1;
+    }
+
     private static int reload(CommandContext<CommandSourceStack> ctx) {
         LANG.init();
+        PING.init();
         loadConfig();
         apply(ctx.getSource().getServer());
         reply(ctx, message("reload.done", format(targetTps), modeName(), languageName()), true);
@@ -322,6 +355,11 @@ public class TpsController implements ModInitializer {
         }
         mode = Mode.parse(props.getProperty("mode"));
         playerLag = !"false".equalsIgnoreCase(props.getProperty("player-lag", "true").trim());
+        String pingMode = props.getProperty("ping-mode", PingModes.DEFAULT);
+        if (!PING.load(pingMode)) {
+            LOGGER.warn("[TPS Controller] Unknown ping mode '{}', using {}", pingMode, PingModes.DEFAULT);
+            PING.load(PingModes.DEFAULT);
+        }
         try {
             int value = Integer.parseInt(props.getProperty("jitter", String.valueOf(DEFAULT_JITTER)).trim().replace("%", ""));
             jitter = Math.max(0, Math.min(MAX_JITTER, value));
@@ -366,17 +404,22 @@ public class TpsController implements ModInitializer {
                 mode=%s
 
                 # Player lag (lag mode only): players' actions reach the server late, like a high ping,
-                # so chests open, hits land and blocks break with a delay:
-                # 10 TPS - 200 ms, 5 TPS - 500 ms, 2 TPS - 800 ms, 1 TPS - 1 s, 20 TPS - none.
+                # so chests open, hits land and blocks break with a delay. How long: see ping-mode below.
                 #   true  - players lag too
                 #   false - only the world lags (mobs, redstone, plants), players act at once
                 player-lag=%s
+
+                # Ping mode: how long the players' actions are delayed at each TPS, from a file in the
+                # ping-modes folder. Built in: default, light (half the lag), heavy (twice the lag).
+                # Your own: copy ping-modes/default.yml to e.g. ping-modes/my-mode.yml, change the
+                # numbers and set my-mode here or with /tps ping my-mode.
+                ping-mode=%s
 
                 # Jitter: the TPS jumps around the target, a new value every second, in percent of the target.
                 # 10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).
                 # 0 turns it off. At 20 TPS the server always runs at a steady 20. From 0 to %s.
                 jitter=%s
-                """.formatted(LANG.setting(), format(MIN_TPS), format(MAX_TPS), format(targetTps), mode.id, playerLag, MAX_JITTER, jitter);
+                """.formatted(LANG.setting(), format(MIN_TPS), format(MAX_TPS), format(targetTps), mode.id, playerLag, PING.current(), MAX_JITTER, jitter);
         try {
             Files.createDirectories(DIR);
             Files.writeString(CONFIG, text, StandardCharsets.UTF_8);
@@ -386,24 +429,10 @@ public class TpsController implements ModInitializer {
     }
 
     static long playerDelayMillis() {
-        if (mode != Mode.LAG || !playerLag || targetTps >= DEFAULT_TPS) {
+        if (mode != Mode.LAG || !playerLag) {
             return 0;
         }
-        return delayForTps(targetTps);
-    }
-
-    private static final float[][] DELAY_POINTS = {{20, 0}, {10, 200}, {5, 500}, {2, 800}, {1, 1000}};
-
-    static long delayForTps(float tps) {
-        for (int i = 1; i < DELAY_POINTS.length; i++) {
-            float[] high = DELAY_POINTS[i - 1];
-            float[] low = DELAY_POINTS[i];
-            if (tps >= low[0]) {
-                float part = (high[0] - tps) / (high[0] - low[0]);
-                return Math.round(high[1] + part * (low[1] - high[1]));
-            }
-        }
-        return Math.round(DELAY_POINTS[DELAY_POINTS.length - 1][1]);
+        return PING.delayFor(targetTps);
     }
 
     private static void sleepRestOfTick(long tickStartNanos, float tps) {
