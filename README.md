@@ -135,3 +135,7 @@ git push origin v1.0.1
 ```
 
 The jar files get the release version in their names and inside them, whatever `mod_version` says. If the tag already exists, the workflow stops with an error.
+
+## License
+
+[MIT](LICENSE). You can use the mod and the plugin, put them in modpacks, change the code and share it, as long as you keep the copyright notice and the license text.

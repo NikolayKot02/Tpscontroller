@@ -33,3 +33,9 @@ processResources {
         expand "version": project.version
     }
 }
+
+jar {
+    from(rootProject.file("LICENSE")) {
+        rename { "LICENSE_tpscontroller" }
+    }
+}
