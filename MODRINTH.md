@@ -18,6 +18,10 @@ Set your server's TPS with one command, from 1 to 20. Make the whole server lag 
 
 ## Description
 
+![Available for Fabric](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/supported/fabric_vector.svg) ![Available for Paper](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/supported/paper_vector.svg) ![Available for Purpur](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/supported/purpur_vector.svg) ![Available for Spigot](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/supported/spigot_vector.svg) ![Available for Bukkit](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/supported/bukkit_vector.svg)
+
+Also works on **Folia** (everything except slow mode).
+
 **TPS Controller** lets you choose the server's TPS (ticks per second) with a single command. Set anything from 1 to 20, decimals included, and the server runs at that speed until you change it back. The setting stays after a restart.
 
 Use it for challenges and videos, to test farms and redstone at low TPS, to show what a lagging server feels like, or just for fun.
