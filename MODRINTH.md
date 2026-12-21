@@ -236,7 +236,7 @@ To add a language, copy the English file from the `lang` folder (Fabric: `en_us.
 | File | Platform | Minecraft | Java |
 |---|---|---|---|
 | `tpscontroller-fabric-26.3-26.4.1-<version>.jar` | Fabric + Fabric API | 26.3 – 26.4.1 | 25 |
-| `tpscontroller-paper-<version>.jar` | Paper | 26.3 – 26.4.1 | 25 |
+| `tpscontroller-paper-<version>.jar` | Paper | 1.21 – 26.4.1 | 21+ |
 
 ### Installation
 

@@ -7,9 +7,9 @@ A Minecraft server mod/plugin: set the TPS (ticks per second) with a command and
 | File | Platform | Minecraft versions | Java |
 |---|---|---|---|
 | `tpscontroller-fabric-26.3-26.4.1-<version>.jar` | Fabric (+ Fabric API) | **26.3 – 26.4.1** | 25 |
-| `tpscontroller-paper-<version>.jar` | Paper | **26.3 – 26.4.1** | 25 |
+| `tpscontroller-paper-<version>.jar` | Paper | **1.21 – 26.4.1** (and newer) | 21+ |
 
-The Fabric mod works on 26.3, 26.4 and 26.4.1 (one jar for all three). The Paper plugin works on Paper 26.3, 26.4 and 26.4.1. Older Paper versions refuse to load it, and on other 26.x versions it disables itself with a message in the console.
+The Fabric mod works on 26.3, 26.4 and 26.4.1 (one jar for all three). The Paper plugin works on every Paper version from 1.21 up to the latest (tested on 1.21, 1.21.4, 1.21.11, 26.1.2 and 26.4.1). Paper older than 1.21 refuses to load it.
 
 ## Commands
 
@@ -149,7 +149,7 @@ All jar files end up in `build/libs/`.
 
 Project layout:
 - `fabric-26.4/` – Fabric mod for 26.3 – 26.4.1, compiled against 26.3 (no mappings: the game is not obfuscated since 26.x); `src/client` – the Mod Menu settings screen
-- `paper/` – Paper plugin (compiled against the Paper 26.3 API)
+- `paper/` – Paper plugin (compiled against the Paper 1.21 API for Java 21, so one jar runs on 1.21 – 26.x)
 
 ### Building with GitHub Actions
 

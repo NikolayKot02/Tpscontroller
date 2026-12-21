@@ -41,5 +41,5 @@ reload-done: "&aTPS Controller config reloaded (TPS: &f{tps}&a, mode: &f{mode}&a
 log-restored: "Restored TPS: {tps} (mode: {mode})"
 log-tps-set: "{sender} set TPS to {tps}"
 log-mode-set: "{sender} switched mode to {mode}"
-log-unsupported: "This plugin only works on Paper 26.3 - 26.4.1, but the server is {version}. Plugin disabled."
+log-unsupported: "This plugin only works on Paper 1.21 or newer, but the server is {version}. Plugin disabled."
 log-override-failed: "Could not replace the built-in /tps, use /tpscontroller:tps ({error})"

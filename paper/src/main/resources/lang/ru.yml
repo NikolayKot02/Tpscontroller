@@ -41,5 +41,5 @@ reload-done: "&aНастройки TPS Controller перезагружены (TP
 log-restored: "Восстановлен TPS: {tps} (режим: {mode})"
 log-tps-set: "{sender} установил TPS: {tps}"
 log-mode-set: "{sender} включил режим: {mode}"
-log-unsupported: "Плагин работает только на Paper 26.3 - 26.4.1, а сервер версии {version}. Плагин выключен."
+log-unsupported: "Плагин работает только на Paper 1.21 и новее, а сервер версии {version}. Плагин выключен."
 log-override-failed: "Не удалось заменить встроенную /tps, используйте /tpscontroller:tps ({error})"
