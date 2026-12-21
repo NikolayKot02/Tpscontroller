@@ -96,6 +96,79 @@ Example: `/lp group moderator permission set tpscontroller.command.set true`
 | `jitter` | how much the TPS jumps around the target, in percent: `10` (default) means 10 TPS jumps between 9 and 11; `0` turns it off |
 | `language` | message language |
 
+The config is created on the first start with every option explained. When you update, new options are added to your config automatically, and your values stay. After editing the file by hand, run `/tps reload`.
+
+<details>
+<summary>Fabric: <code>config/tpscontroller/config.properties</code></summary>
+
+```properties
+# TPS Controller configuration
+# You can edit this file and run /tps reload, or use the /tps commands.
+
+# Message language:
+#   auto  - every player who has the mod sees messages in their own Minecraft language
+#           (players without the mod and the console see English)
+#   en_us, ru_ru, ... - everyone sees this language
+#   your own: copy lang/en_us.json to e.g. lang/de_de.json, translate it and set de_de
+language=auto
+
+# Target TPS, from 1 to 20
+tps=20
+
+# Mode:
+#   lag  - the server stutters like an overloaded one (rubber-banding, teleporting mobs)
+#   slow - the game runs smoothly but slower, like slow motion
+mode=lag
+
+# Player lag (lag mode only): players' actions reach the server late, like a high ping,
+# so chests open, hits land and blocks break with a delay:
+# 10 TPS - 200 ms, 5 TPS - 500 ms, 2 TPS - 800 ms, 1 TPS - 1 s, 20 TPS - none.
+#   true  - players lag too
+#   false - only the world lags (mobs, redstone, plants), players act at once
+player-lag=true
+
+# Jitter: the TPS jumps around the target, a new value every second, in percent of the target.
+# 10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).
+# 0 turns it off. At 20 TPS the server always runs at a steady 20. From 0 to 50.
+jitter=10
+```
+
+</details>
+
+<details>
+<summary>Paper: <code>plugins/TpsController/config.yml</code></summary>
+
+```yaml
+# TPS Controller configuration
+# You can edit this file and run /tps reload, or use the /tps commands.
+
+# Message language: a file name from the lang folder
+# (en, ru, or your own: copy lang/en.yml to lang/de.yml, translate it and set "de")
+language: en
+
+# Target TPS, from 1 to 20
+tps: 20.0
+
+# Mode:
+#   lag  - the server stutters like an overloaded one (rubber-banding, teleporting mobs)
+#   slow - the game runs smoothly but slower, like slow motion
+mode: lag
+
+# Player lag (lag mode only): players' actions reach the server late, like a high ping,
+# so chests open, hits land and blocks break with a delay:
+# 10 TPS - 200 ms, 5 TPS - 500 ms, 2 TPS - 800 ms, 1 TPS - 1 s, 20 TPS - none.
+#   true  - players lag too
+#   false - only the world lags (mobs, redstone, plants), players act at once
+player-lag: true
+
+# Jitter: the TPS jumps around the target, a new value every second, in percent of the target.
+# 10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).
+# 0 turns it off. At 20 TPS the server always runs at a steady 20. From 0 to 50.
+jitter: 10
+```
+
+</details>
+
 ### Languages
 
 English and Russian are built in.
