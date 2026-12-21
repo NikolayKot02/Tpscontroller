@@ -30,6 +30,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.concurrent.Executors;
@@ -264,7 +265,7 @@ public class TpsController implements ModInitializer {
                     .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("0");
             String game = FabricLoader.getInstance().getModContainer("minecraft")
                     .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("");
-            updates = new UpdateChecker("fabric", game, version, text -> LOGGER.warn("[TPS Controller] {}", text));
+            updates = new UpdateChecker(List.of("fabric"), game, version, text -> LOGGER.warn("[TPS Controller] {}", text));
         }
         updateTimer = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "TPS Controller update check");

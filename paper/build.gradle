@@ -3,7 +3,7 @@ plugins {
 }
 
 base {
-    archivesName = 'tpscontroller-paper'
+    archivesName = 'tpscontroller-plugin'
 }
 
 repositories {

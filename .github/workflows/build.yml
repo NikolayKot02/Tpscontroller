@@ -38,9 +38,9 @@ jobs:
           archive: false
           if-no-files-found: error
 
-      - name: Upload jar (Paper)
+      - name: Upload jar (plugin)
         uses: actions/upload-artifact@v7
         with:
-          path: build/libs/tpscontroller-paper-*.jar
+          path: build/libs/tpscontroller-plugin-*.jar
           archive: false
           if-no-files-found: error

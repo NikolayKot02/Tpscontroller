@@ -1,14 +1,11 @@
 package com.tpscontroller.paper;
 
-import com.destroystokyo.paper.event.server.ServerTickEndEvent;
-import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.event.HoverEvent;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.command.SimpleCommandMap;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -23,20 +20,24 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.WeakHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
 /**
- * TPS Controller for Paper.
+ * TPS Controller for Bukkit/Spigot, Paper (and forks like Purpur) and Folia, Minecraft 1.21 and newer.
  *
  * /tps                  - show the current TPS (everyone)
  * /tps info             - target and actual TPS, mode and language
@@ -62,6 +63,15 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     private static final String[] BUILTIN_LANGUAGES = {"en", "ru"};
     /** Subcommands; each needs tpscontroller.command.<name> (operators by default, LuckPerms-friendly). */
     private static final List<String> SUBCOMMANDS = List.of("info", "set", "reset", "mode", "lang", "ping", "reload");
+    /** Modrinth loaders this one jar is published for. */
+    private static final List<String> LOADERS = List.of("paper", "purpur", "folia", "spigot", "bukkit");
+    /** Two calls closer than this are the same tick of a Folia region (another player in it). */
+    private static final long SAME_TICK_NANOS = 20_000_000L;
+
+    private final Platform platform = Platform.detect();
+    /** When each region (Folia) or the server (Spigot) last finished a tick. */
+    private final Map<Object, Long> tickMarks = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Object MAIN = new Object();
 
     private volatile float targetTps = DEFAULT_TPS;
     private volatile Mode mode = Mode.LAG;
@@ -94,7 +104,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         loadSettings();
 
         if (!isSupported()) {
-            getLogger().severe(plain("log-unsupported", "version", Bukkit.getMinecraftVersion()));
+            getLogger().severe(plain("log-unsupported", "version", Platform.minecraftVersion()));
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -103,18 +113,30 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         if (command != null) {
             command.setExecutor(this);
             command.setTabCompleter(this);
-            // Paper has a built-in /tps (display only). Replace it with ours,
+            // Paper, Spigot and Folia have a built-in /tps (display only). Replace it with ours,
             // otherwise our command is only available as /tpscontroller:tps.
             // Done after the server has fully started.
-            Bukkit.getScheduler().runTask(this, () -> overrideBuiltinTps(command));
+            platform.runGlobal(this, () -> overrideBuiltinTps(command));
         }
 
         getServer().getPluginManager().registerEvents(this, this);
+        switch (platform) {
+            // Paper: an event at the end of every tick
+            case PAPER -> getServer().getPluginManager().registerEvents(new PaperTicks(this), this);
+            // Spigot: a task that runs once every tick
+            case SPIGOT -> Bukkit.getScheduler().runTaskTimer(this, this::paceMainTick, 1, 1);
+            // Folia: the global region, plus every region that has a player (see onJoin)
+            case FOLIA -> FoliaScheduling.startGlobal(this, this);
+        }
         for (Player player : Bukkit.getOnlinePlayers()) {
             installPlayerLag(player);
+            if (platform == Platform.FOLIA) {
+                FoliaScheduling.startForPlayer(this, player, this);
+            }
         }
+        getLogger().info("Running on " + platform.serverName() + " " + Platform.minecraftVersion());
 
-        Bukkit.getScheduler().runTask(this, () -> {
+        platform.runGlobal(this, () -> {
             apply();
             if (targetTps != DEFAULT_TPS) {
                 getLogger().info(plain("log-restored", "tps", format(targetTps), "mode", modeName()));
@@ -127,7 +149,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     public void onDisable() {
         stopUpdateChecks();
         if (isSupported()) {
-            Bukkit.getServerTickManager().setTickRate(DEFAULT_TPS);
+            setTickRate(DEFAULT_TPS);
         }
         for (Player player : Bukkit.getOnlinePlayers()) {
             try {
@@ -140,12 +162,15 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
 
     /** Supported versions: 1.21 and newer. */
     private static boolean isSupported() {
-        return UpdateChecker.compare(Bukkit.getMinecraftVersion(), "1.21") >= 0;
+        return UpdateChecker.compare(Platform.minecraftVersion(), "1.21") >= 0;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         installPlayerLag(event.getPlayer());
+        if (platform == Platform.FOLIA) {
+            FoliaScheduling.startForPlayer(this, event.getPlayer(), this);
+        }
         notifyUpdate(event.getPlayer());
     }
 
@@ -156,7 +181,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
             return;
         }
         if (updates == null) {
-            updates = new UpdateChecker("paper", Bukkit.getMinecraftVersion(), getPluginMeta().getVersion(), getLogger()::warning);
+            updates = new UpdateChecker(LOADERS, Platform.minecraftVersion(), getDescription().getVersion(), getLogger()::warning);
         }
         updateTimer = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "TPS Controller update check");
@@ -169,7 +194,9 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
             }
             announcedVersion = update.version();
             getLogger().info(plain("update-log", "version", update.version(), "current", updates.currentVersion(), "url", update.url()));
-            Bukkit.getScheduler().runTask(this, () -> Bukkit.getOnlinePlayers().forEach(this::notifyUpdate));
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                platform.runForPlayer(this, player, () -> notifyUpdate(player));
+            }
         }), 5, UPDATE_PERIOD_HOURS * 3600, TimeUnit.SECONDS);
     }
 
@@ -187,9 +214,11 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
             return;
         }
         player.sendMessage(msg("update-available", "version", update.version(), "current", updates.currentVersion()));
-        player.sendMessage(LegacyComponentSerializer.legacySection().deserialize(msg("update-download"))
-                .clickEvent(ClickEvent.openUrl(update.url()))
-                .hoverEvent(HoverEvent.showText(net.kyori.adventure.text.Component.text(update.url()))));
+        if (platform == Platform.SPIGOT) {
+            BungeeLinks.send(player, msg("update-download"), update.url());
+        } else {
+            AdventureLinks.send(player, msg("update-download"), update.url());
+        }
     }
 
     /** How long the players' packets are held back now, in milliseconds, from the selected ping mode file. */
@@ -200,10 +229,32 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         return ping.delayFor(targetTps);
     }
 
-    /** The player's packet listener (ServerGamePacketListenerImpl); Paper 26.x runs with Mojang names. */
+    /**
+     * The player's packet listener (ServerGamePacketListenerImpl). Paper runs with Mojang names ("connection");
+     * on Spigot the field names are obfuscated, so the field is found by its type: the one that leads to
+     * the player's network channel.
+     */
     private static Object packetListener(Player player) throws ReflectiveOperationException {
         Object handle = player.getClass().getMethod("getHandle").invoke(player);
-        return handle.getClass().getField("connection").get(handle);
+        try {
+            return handle.getClass().getField("connection").get(handle);
+        } catch (NoSuchFieldException e) {
+            for (Class<?> type = handle.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+                for (Field field : type.getDeclaredFields()) {
+                    String name = field.getType().getSimpleName();
+                    if (Modifier.isStatic(field.getModifiers())
+                            || !(name.contains("PacketListener") || name.contains("PlayerConnection"))) {
+                        continue;
+                    }
+                    field.setAccessible(true);
+                    Object listener = field.get(handle);
+                    if (listener != null && PlayerLag.findChannel(listener) != null) {
+                        return listener;
+                    }
+                }
+            }
+            throw e;
+        }
     }
 
     private void installPlayerLag(Player player) {
@@ -221,20 +272,63 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
      * In lag mode the tick is made artificially longer while clients don't know about it:
      * this gives real lag (rubber-banding, teleporting mobs, blocks coming back).
      */
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onTickEnd(ServerTickEndEvent event) {
+    void onTickEnd(double tickDurationMs) {
         updateJitter();
         if (mode == Mode.LAG && currentTps < DEFAULT_TPS) {
-            double remainingMs = 1000.0 / currentTps - event.getTickDuration();
+            double remainingMs = 1000.0 / currentTps - tickDurationMs;
             if (remainingMs > 0) {
-                long nanos = (long) (remainingMs * 1_000_000.0);
-                try {
-                    Thread.sleep(nanos / 1_000_000L, (int) (nanos % 1_000_000L));
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
+                sleepNanos((long) (remainingMs * 1_000_000.0));
             }
         }
+        recordTick();
+    }
+
+    /** Spigot: called once every tick; waits so that ticks are 1000 / TPS ms apart. */
+    private void paceMainTick() {
+        updateJitter();
+        pace(MAIN);
+        recordTick();
+    }
+
+    /**
+     * Folia: called every tick of a region (once for every player in it) and of the global region.
+     * The first call of a tick waits so that the region's ticks are 1000 / TPS ms apart; the others
+     * in the same tick do nothing.
+     */
+    void paceRegion(Object region, boolean measure) {
+        Long last = tickMarks.get(region);
+        if (last != null && System.nanoTime() - last < SAME_TICK_NANOS) {
+            return;
+        }
+        if (measure) {
+            updateJitter();
+        }
+        pace(region);
+        if (measure) {
+            recordTick();
+        }
+    }
+
+    private void pace(Object key) {
+        Long last = tickMarks.get(key);
+        if (last != null && mode == Mode.LAG && currentTps < DEFAULT_TPS) {
+            long wait = (long) (1_000_000_000.0 / currentTps) - (System.nanoTime() - last);
+            if (wait > 0) {
+                sleepNanos(wait);
+            }
+        }
+        tickMarks.put(key, System.nanoTime());
+    }
+
+    private static void sleepNanos(long nanos) {
+        try {
+            Thread.sleep(nanos / 1_000_000L, (int) (nanos % 1_000_000L));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private synchronized void recordTick() {
         tickEnds[tickCount % tickEnds.length] = System.nanoTime();
         tickCount++;
     }
@@ -243,7 +337,24 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     private void apply() {
         currentTps = targetTps;
         lastJitterNanos = System.nanoTime();
-        Bukkit.getServerTickManager().setTickRate(mode == Mode.SLOW ? currentTps : DEFAULT_TPS);
+        setTickRate(mode == Mode.SLOW ? currentTps : DEFAULT_TPS);
+    }
+
+    /** Folia accepts a tick rate but ignores it (the regions tick on their own), so slow mode can't work there. */
+    private boolean slowSupported() {
+        return platform != Platform.FOLIA;
+    }
+
+    /** The game speed (slow mode). */
+    private void setTickRate(float rate) {
+        if (!slowSupported()) {
+            return;
+        }
+        try {
+            Bukkit.getServerTickManager().setTickRate(rate);
+        } catch (UnsupportedOperationException | LinkageError e) {
+            getLogger().warning("Could not change the game speed: " + e);
+        }
     }
 
     private boolean jitterActive() {
@@ -263,7 +374,7 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
     }
 
     /** Once a second picks a new TPS around the target (jitter). */
-    private void updateJitter() {
+    private synchronized void updateJitter() {
         long now = System.nanoTime();
         if (now - lastJitterNanos < JITTER_PERIOD_NANOS) {
             return;
@@ -278,12 +389,12 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         if (next != currentTps) {
             currentTps = next;
             if (mode == Mode.SLOW) {
-                Bukkit.getServerTickManager().setTickRate(next);
+                setTickRate(next);
             }
         }
     }
 
-    private double actualTps() {
+    private synchronized double actualTps() {
         int n = Math.min(tickCount, tickEnds.length);
         if (n < 2) {
             return DEFAULT_TPS;
@@ -295,14 +406,29 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
 
     private void overrideBuiltinTps(PluginCommand command) {
         try {
-            Map<String, Command> known = Bukkit.getCommandMap().getKnownCommands();
+            Map<String, Command> known = knownCommands();
             if (known.get("tps") != command) {
                 known.remove("tps");
                 known.put("tps", command);
-                Bukkit.getOnlinePlayers().forEach(Player::updateCommands);
+                for (Player player : Bukkit.getOnlinePlayers()) {
+                    platform.runForPlayer(this, player, player::updateCommands);
+                }
             }
         } catch (Throwable t) {
             getLogger().warning(plain("log-override-failed", "error", t));
+        }
+    }
+
+    /** The server's command map; Paper has a method for it, on Spigot it is a protected field. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, Command> knownCommands() throws ReflectiveOperationException {
+        Object map = Bukkit.getServer().getClass().getMethod("getCommandMap").invoke(Bukkit.getServer());
+        try {
+            return (Map<String, Command>) map.getClass().getMethod("getKnownCommands").invoke(map);
+        } catch (NoSuchMethodException e) {
+            Field field = SimpleCommandMap.class.getDeclaredField("knownCommands");
+            field.setAccessible(true);
+            return (Map<String, Command>) field.get(map);
         }
     }
 
@@ -318,6 +444,10 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         float saved = (float) getConfig().getDouble("tps", DEFAULT_TPS);
         targetTps = Float.isNaN(saved) ? DEFAULT_TPS : Math.max(MIN_TPS, Math.min(MAX_TPS, saved));
         mode = Mode.parse(getConfig().getString("mode"));
+        if (mode == Mode.SLOW && !slowSupported()) {
+            getLogger().warning(plain("log-slow-unsupported", "server", platform.serverName()));
+            mode = Mode.LAG;
+        }
         playerLag = getConfig().getBoolean("player-lag", true);
         updateCheck = getConfig().getBoolean("update-check", true);
         String pingMode = getConfig().getString("ping-mode", PingModes.DEFAULT);
@@ -568,6 +698,10 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
                 };
                 if (newMode == null) {
                     sender.sendMessage(msg("mode-unknown"));
+                    return true;
+                }
+                if (newMode == Mode.SLOW && !slowSupported()) {
+                    sender.sendMessage(msg("mode-slow-unsupported", "server", platform.serverName()));
                     return true;
                 }
                 mode = newMode;

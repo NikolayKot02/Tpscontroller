@@ -10,7 +10,7 @@ tps: 20.0
 
 # Mode:
 #   lag  - the server stutters like an overloaded one (rubber-banding, teleporting mobs)
-#   slow - the game runs smoothly but slower, like slow motion
+#   slow - the game runs smoothly but slower, like slow motion (not on Folia)
 mode: lag
 
 # Player lag (lag mode only): players' actions reach the server late, like a high ping,

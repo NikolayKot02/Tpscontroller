@@ -7,9 +7,14 @@ A Minecraft server mod/plugin: set the TPS (ticks per second) with a command and
 | File | Platform | Minecraft versions | Java |
 |---|---|---|---|
 | `tpscontroller-fabric-26.3-26.4.1-<version>.jar` | Fabric (+ Fabric API) | **26.3 – 26.4.1** | 25 |
-| `tpscontroller-paper-<version>.jar` | Paper | **1.21 – 26.4.1** (and newer) | 21+ |
+| `tpscontroller-plugin-<version>.jar` | Paper, Purpur, Folia, Spigot, Bukkit | **1.21 – 26.4.1** (and newer) | 21+ |
 
-The Fabric mod works on 26.3, 26.4 and 26.4.1 (one jar for all three). The Paper plugin works on every Paper version from 1.21 up to the latest (tested on 1.21, 1.21.4, 1.21.11, 26.1.2 and 26.4.1). Paper older than 1.21 refuses to load it.
+The Fabric mod works on 26.3, 26.4 and 26.4.1 (one jar for all three). The plugin is one jar for Paper, its forks (Purpur and others), Folia and Bukkit/Spigot, on every version from 1.21 up to the latest. Servers older than 1.21 refuse to load it. Differences:
+- **Paper, Purpur:** everything works.
+- **Bukkit/Spigot:** everything works.
+- **Folia:** lag mode works (the global region and every region with players in it lag); **slow mode is not available**, because Folia has no game speed control. `/tps` shows the TPS of the global region.
+
+In this README, "Paper" means all of these server types unless said otherwise.
 
 ## Commands
 
@@ -42,11 +47,11 @@ Examples:
 
 - Without a permissions mod/plugin, `/tps` works for everyone and the other commands need operator rights (permission level 2 on Fabric, `op` on Paper).
 - Players only see the subcommands they are allowed to use in tab completion.
-- **Paper:** works with LuckPerms and any other Bukkit permissions plugin. `tpscontroller.admin` gives all commands. The old `tpscontroller.use` permission still works and means the same as `tpscontroller.admin`.
+- **Plugin (Paper, Spigot, Folia…):** works with LuckPerms and any other Bukkit permissions plugin. `tpscontroller.admin` gives all commands. The old `tpscontroller.use` permission still works and means the same as `tpscontroller.admin`.
 - `tpscontroller.update` (operators by default): get a chat message on join when a new version is out (see [Update check](#update-check)).
 - **Fabric 26.3 – 26.4.1:** uses Fabric API's permission API, which LuckPerms for Fabric 26.x supports.
 
-On Paper the plugin replaces the built-in `/tps` command (it only displayed the TPS; `/tps` without arguments does the same).
+The plugin replaces the server's built-in `/tps` command (Paper, Spigot and Folia have one) (it only displayed the TPS; `/tps` without arguments does the same).
 
 The maximum is 20 TPS (normal game speed); you can't go higher. If a saved value above 20 is found (from an older version), it is lowered to 20 on startup.
 
@@ -54,7 +59,7 @@ The maximum is 20 TPS (normal game speed); you can't go higher. If a saved value
 
 - **Lag (`lag`, default)** – the server behaves like an overloaded one. Every tick is made artificially longer while players don't know about it: rubber-banding when walking, mobs stutter and teleport, broken blocks come back, and the console prints `Can't keep up! Is the server overloaded?`.
   Players lag too: their actions reach the server late, like a high ping, so chests open, hits land and blocks break with a delay. How long depends on the TPS and the [ping mode](#ping-modes); with the default one: 10 TPS – 200 ms, 5 TPS – 500 ms, 2 TPS – 800 ms, 1 TPS – 1 second, 20 TPS – none. Turn it off with `player-lag` in the config if only the world (mobs, redstone, plants) should lag.
-- **Slow motion (`slow`)** – uses Minecraft's built-in tick rate (like `/tick rate`). The server tells players the new TPS and the game runs smoothly but slower, like slow motion, without stuttering.
+- **Slow motion (`slow`)** – uses Minecraft's built-in tick rate (like `/tick rate`). The server tells players the new TPS and the game runs smoothly but slower, like slow motion, without stuttering. Not available on Folia.
 
 ## Ping modes
 
@@ -107,7 +112,7 @@ On Fabric, the old `config/tpscontroller.properties` from versions before 1.5.0 
 
 ## Update check
 
-On a server (Paper plugin, or the Fabric mod on a dedicated server) TPS Controller asks [Modrinth](https://modrinth.com/plugin/tps-controller) for a newer version on startup, after `/tps reload` and then every 12 hours. Beta versions count too. When one is found:
+On a server (the plugin, or the Fabric mod on a dedicated server) TPS Controller asks [Modrinth](https://modrinth.com/plugin/tps-controller) for a newer version on startup, after `/tps reload` and then every 12 hours. Beta versions count too. When one is found:
 - the server log shows the new version, your version and a download link;
 - admins (operators, or players with `tpscontroller.update`) get a chat message with a clickable download link when they join (and right away if they are online).
 
@@ -135,7 +140,7 @@ Colors use the `&a`, `&c`, `&f`, `&7`, ... codes. Lines missing from a translati
 
 **Fabric:** install [Fabric Loader](https://fabricmc.net/use/) for your version and put the mod jar for that version and [Fabric API](https://modrinth.com/mod/fabric-api) into the `mods` folder. The mod is only needed on the server (it also works in singleplayer, with cheats enabled).
 
-**Paper:** put `tpscontroller-paper-<version>.jar` into the `plugins` folder and restart the server.
+**Paper / Purpur / Folia / Spigot / Bukkit:** put `tpscontroller-plugin-<version>.jar` into the `plugins` folder and restart the server.
 
 ## Building
 
@@ -149,13 +154,13 @@ All jar files end up in `build/libs/`.
 
 Project layout:
 - `fabric-26.4/` – Fabric mod for 26.3 – 26.4.1, compiled against 26.3 (no mappings: the game is not obfuscated since 26.x); `src/client` – the Mod Menu settings screen
-- `paper/` – Paper plugin (compiled against the Paper 1.21 API for Java 21, so one jar runs on 1.21 – 26.x)
+- `paper/` – the plugin (compiled against the Paper 1.21 API for Java 21, so one jar runs on 1.21 – 26.x). Paper-only and Folia-only code is in separate classes that are only loaded on those servers, so the same jar runs on Spigot
 
 ### Building with GitHub Actions
 
 A build runs automatically on every push and pull request (`.github/workflows/build.yml`). To run it manually: **Actions** tab → **Build** → **Run workflow**.
 
-Download the jar files from the run page, under **Artifacts**: each jar is a separate artifact (e.g. `tpscontroller-paper-<version>.jar`) and downloads as a plain `.jar`, not a zip.
+Download the jar files from the run page, under **Artifacts**: each jar is a separate artifact (e.g. `tpscontroller-plugin-<version>.jar`) and downloads as a plain `.jar`, not a zip.
 
 ### Releases
 

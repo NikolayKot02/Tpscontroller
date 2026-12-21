@@ -2,6 +2,7 @@ name: TpsController
 version: '${version}'
 main: com.tpscontroller.paper.TpsControllerPlugin
 api-version: '1.21'
+folia-supported: true
 description: "The /tps command sets the server TPS: real lag like an overloaded server, or smooth slow motion."
 authors: [NikolayKot02]
 softdepend: [LuckPerms]

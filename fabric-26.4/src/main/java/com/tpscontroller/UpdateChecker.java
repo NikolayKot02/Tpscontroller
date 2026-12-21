@@ -26,7 +26,7 @@ public final class UpdateChecker {
     public record Update(String version, String url) {
     }
 
-    private final String loader;
+    private final List<String> loaders;
     private final String gameVersion;
     private final String currentVersion;
     private final Consumer<String> warn;
@@ -34,8 +34,8 @@ public final class UpdateChecker {
     private volatile Update latest;
     private volatile boolean warned;
 
-    public UpdateChecker(String loader, String gameVersion, String currentVersion, Consumer<String> warn) {
-        this.loader = loader;
+    public UpdateChecker(List<String> loaders, String gameVersion, String currentVersion, Consumer<String> warn) {
+        this.loaders = List.copyOf(loaders);
         this.gameVersion = gameVersion;
         this.currentVersion = currentVersion;
         this.warn = warn;
@@ -50,7 +50,7 @@ public final class UpdateChecker {
     }
 
     public CompletableFuture<Update> check() {
-        String query = "?loaders=" + encode("[\"" + loader + "\"]") + "&game_versions=" + encode("[\"" + gameVersion + "\"]");
+        String query = "?loaders=" + encode("[\"" + String.join("\",\"", loaders) + "\"]") + "&game_versions=" + encode("[\"" + gameVersion + "\"]");
         HttpRequest request = HttpRequest.newBuilder(URI.create(System.getProperty("tpscontroller.updateApi", API) + query))
                 .timeout(Duration.ofSeconds(20))
                 .header("User-Agent", "NikolayKot02/Tpscontroller/" + currentVersion + " (" + PAGE + ")")

@@ -5,7 +5,7 @@ Text for the TPS Controller page on Modrinth. Copy the **Summary** into the "Sum
 Suggested settings:
 - **Categories:** Utility, Management, Game Mechanics
 - **Environment:** Server-side required, client-side optional (with the mod on the client, messages show in your own game language, and Mod Menu gets a settings screen)
-- **Loaders:** Fabric (`tpscontroller-fabric-...jar`), Paper (`tpscontroller-paper-...jar`)
+- **Loaders:** Fabric (`tpscontroller-fabric-...jar`); Paper, Purpur, Folia, Spigot, Bukkit (`tpscontroller-plugin-...jar`)
 - **Dependencies:** Fabric API (required, Fabric), Mod Menu (optional, Fabric), LuckPerms (optional)
 
 ---
@@ -37,7 +37,7 @@ Use it for challenges and videos, to test farms and redstone at low TPS, to show
 - **Translatable:** English and Russian built in, add your own language with one file
 - **Update notifications**: the server log and admins in chat are told when a new version is out on Modrinth (beta versions included)
 - **Mod Menu** settings screen (Fabric)
-- Works on **Fabric** and **Paper**
+- Works on **Fabric**, **Paper**, **Purpur**, **Folia**, **Spigot** and **Bukkit**
 
 ### Commands
 
@@ -66,7 +66,7 @@ Use it for challenges and videos, to test farms and redstone at low TPS, to show
 
 These are the numbers of the `default` [ping mode](#ping-modes); you can pick another one or make your own. If only the world should lag, turn the player delay off with `player-lag=false` in the config.
 
-**Slow motion** uses Minecraft's built-in tick rate (the same as `/tick rate`). Players are told the new speed, so everything moves smoothly but slower, without any stuttering.
+**Slow motion** uses Minecraft's built-in tick rate (the same as `/tick rate`). Players are told the new speed, so everything moves smoothly but slower, without any stuttering. (Not available on Folia.)
 
 ### Ping modes
 
@@ -193,7 +193,7 @@ tps: 20.0
 
 # Mode:
 #   lag  - the server stutters like an overloaded one (rubber-banding, teleporting mobs)
-#   slow - the game runs smoothly but slower, like slow motion
+#   slow - the game runs smoothly but slower, like slow motion (not on Folia)
 mode: lag
 
 # Player lag (lag mode only): players' actions reach the server late, like a high ping,
@@ -236,13 +236,13 @@ To add a language, copy the English file from the `lang` folder (Fabric: `en_us.
 | File | Platform | Minecraft | Java |
 |---|---|---|---|
 | `tpscontroller-fabric-26.3-26.4.1-<version>.jar` | Fabric + Fabric API | 26.3 – 26.4.1 | 25 |
-| `tpscontroller-paper-<version>.jar` | Paper | 1.21 – 26.4.1 | 21+ |
+| `tpscontroller-plugin-<version>.jar` | Paper, Purpur, Folia, Spigot, Bukkit | 1.21 – 26.4.1 | 21+ |
 
 ### Installation
 
 **Fabric:** put the mod and [Fabric API](https://modrinth.com/mod/fabric-api) into the `mods` folder of your server. You only need it on the server. Add it to your client too if you want messages in your own language, or the Mod Menu settings screen in singleplayer.
 
-**Paper:** put the plugin into the `plugins` folder and restart the server.
+**Paper, Purpur, Folia, Spigot, Bukkit:** put the plugin into the `plugins` folder and restart the server. On Folia everything works except slow mode (Folia can't change the game speed).
 
 **Note:** an empty server stops ticking after a while (`pause-when-empty-seconds` in `server.properties`). While nobody is online, `/tps` can show 20 even at a lower setting.
 
