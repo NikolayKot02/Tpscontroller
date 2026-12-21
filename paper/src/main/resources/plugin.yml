@@ -1,7 +1,8 @@
 name: TpsController
 version: '${version}'
 main: com.tpscontroller.paper.TpsControllerPlugin
-api-version: '26.3'
+api-version: '1.21'
+folia-supported: true
 description: "The /tps command sets the server TPS: real lag like an overloaded server, or smooth slow motion."
 authors: [NikolayKot02]
 softdepend: [LuckPerms]
@@ -35,6 +36,9 @@ permissions:
   tpscontroller.command.reload:
     description: "/tps reload"
     default: op
+  tpscontroller.update:
+    description: Get a chat message on join when a new TPS Controller version is out
+    default: op
   tpscontroller.admin:
     description: All TPS Controller commands
     default: op
@@ -47,6 +51,7 @@ permissions:
       tpscontroller.command.lang: true
       tpscontroller.command.ping: true
       tpscontroller.command.reload: true
+      tpscontroller.update: true
   tpscontroller.use:
     description: Old permission (before 1.8.0), same as tpscontroller.admin
     default: op

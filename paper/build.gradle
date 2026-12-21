@@ -3,7 +3,7 @@ plugins {
 }
 
 base {
-    archivesName = 'tpscontroller-paper'
+    archivesName = 'tpscontroller-plugin'
 }
 
 repositories {
@@ -12,10 +12,10 @@ repositories {
 }
 
 dependencies {
-    // Плагин для Paper 26.3 – 26.4.1
-    compileOnly 'io.papermc.paper:paper-api:26.3.build.277-stable'
-    // Netty is part of the server; needed for player lag (the same version as Paper 26.3)
-    compileOnly 'io.netty:netty-transport:4.2.16.Final'
+    // Built against the oldest supported Paper (1.21) so that it runs on 1.21 – 26.x
+    compileOnly 'io.papermc.paper:paper-api:1.21-R0.1-SNAPSHOT'
+    // Netty is part of the server; needed for player lag (the same version as Paper 1.21)
+    compileOnly 'io.netty:netty-transport:4.1.97.Final'
 }
 
 java {
@@ -23,7 +23,7 @@ java {
 }
 
 tasks.withType(JavaCompile).configureEach {
-    it.options.release = 25
+    it.options.release = 21
     it.options.encoding = 'UTF-8'
 }
 

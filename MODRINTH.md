@@ -5,7 +5,7 @@ Text for the TPS Controller page on Modrinth. Copy the **Summary** into the "Sum
 Suggested settings:
 - **Categories:** Utility, Management, Game Mechanics
 - **Environment:** Server-side required, client-side optional (with the mod on the client, messages show in your own game language, and Mod Menu gets a settings screen)
-- **Loaders:** Fabric (`tpscontroller-fabric-...jar`), Paper (`tpscontroller-paper-...jar`)
+- **Loaders:** Fabric (`tpscontroller-fabric-...jar`); Paper, Purpur, Folia, Spigot, Bukkit (`tpscontroller-plugin-...jar`)
 - **Dependencies:** Fabric API (required, Fabric), Mod Menu (optional, Fabric), LuckPerms (optional)
 
 ---
@@ -35,8 +35,9 @@ Use it for challenges and videos, to test farms and redstone at low TPS, to show
 - **LuckPerms** support: a permission node for every command
 - **Config file** that you can edit by hand and apply with `/tps reload`
 - **Translatable:** English and Russian built in, add your own language with one file
+- **Update notifications**: the server log and admins in chat are told when a new version is out on Modrinth (beta versions included)
 - **Mod Menu** settings screen (Fabric)
-- Works on **Fabric** and **Paper**
+- Works on **Fabric**, **Paper**, **Purpur**, **Folia**, **Spigot** and **Bukkit**
 
 ### Commands
 
@@ -65,7 +66,7 @@ Use it for challenges and videos, to test farms and redstone at low TPS, to show
 
 These are the numbers of the `default` [ping mode](#ping-modes); you can pick another one or make your own. If only the world should lag, turn the player delay off with `player-lag=false` in the config.
 
-**Slow motion** uses Minecraft's built-in tick rate (the same as `/tick rate`). Players are told the new speed, so everything moves smoothly but slower, without any stuttering.
+**Slow motion** uses Minecraft's built-in tick rate (the same as `/tick rate`). Players are told the new speed, so everything moves smoothly but slower, without any stuttering. (Not available on Folia.)
 
 ### Ping modes
 
@@ -103,6 +104,7 @@ Without a permissions plugin, `/tps` works for everyone and every other command 
 | `tpscontroller.command.lang` | `/tps lang` |
 | `tpscontroller.command.ping` | `/tps ping` |
 | `tpscontroller.command.reload` | `/tps reload` |
+| `tpscontroller.update` | get a chat message on join when a new version is out |
 
 On Paper, `tpscontroller.admin` gives all of them at once.
 
@@ -121,6 +123,7 @@ Example: `/lp group moderator permission set tpscontroller.command.set true`
 | `player-lag` | `true` (players lag too in lag mode) or `false` |
 | `ping-mode` | which ping mode to use: `default`, `light`, `heavy` or your own |
 | `jitter` | how much the TPS jumps around the target, in percent: `10` (default) means 10 TPS jumps between 9 and 11; `0` turns it off |
+| `update-check` | `true` (default): check Modrinth for a new version every 12 hours; `false`: never check |
 | `language` | message language |
 
 The config is created on the first start with every option explained. When you update, new options are added to your config automatically, and your values stay. After editing the file by hand, run `/tps reload`.
@@ -163,6 +166,13 @@ ping-mode=default
 # 10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).
 # 0 turns it off. At 20 TPS the server always runs at a steady 20. From 0 to 50.
 jitter=10
+
+# Update check: once every 12 hours ask Modrinth whether a newer version is out.
+# If so, it is written to the server log, and admins (operators or the permission
+# tpscontroller.update) get a message with a download link when they join.
+#   true  - check for updates
+#   false - never check
+update-check=true
 ```
 
 </details>
@@ -183,7 +193,7 @@ tps: 20.0
 
 # Mode:
 #   lag  - the server stutters like an overloaded one (rubber-banding, teleporting mobs)
-#   slow - the game runs smoothly but slower, like slow motion
+#   slow - the game runs smoothly but slower, like slow motion (not on Folia)
 mode: lag
 
 # Player lag (lag mode only): players' actions reach the server late, like a high ping,
@@ -202,6 +212,13 @@ ping-mode: default
 # 10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).
 # 0 turns it off. At 20 TPS the server always runs at a steady 20. From 0 to 50.
 jitter: 10
+
+# Update check: once every 12 hours ask Modrinth whether a newer version is out.
+# If so, it is written to the server log, and admins (operators or the permission
+# tpscontroller.update) get a message with a download link when they join.
+#   true  - check for updates
+#   false - never check
+update-check: true
 ```
 
 </details>
@@ -219,13 +236,13 @@ To add a language, copy the English file from the `lang` folder (Fabric: `en_us.
 | File | Platform | Minecraft | Java |
 |---|---|---|---|
 | `tpscontroller-fabric-26.3-26.4.1-<version>.jar` | Fabric + Fabric API | 26.3 – 26.4.1 | 25 |
-| `tpscontroller-paper-<version>.jar` | Paper | 26.3 – 26.4.1 | 25 |
+| `tpscontroller-plugin-<version>.jar` | Paper, Purpur, Folia, Spigot, Bukkit | 1.21 – 26.4.1 | 21+ |
 
 ### Installation
 
 **Fabric:** put the mod and [Fabric API](https://modrinth.com/mod/fabric-api) into the `mods` folder of your server. You only need it on the server. Add it to your client too if you want messages in your own language, or the Mod Menu settings screen in singleplayer.
 
-**Paper:** put the plugin into the `plugins` folder and restart the server.
+**Paper, Purpur, Folia, Spigot, Bukkit:** put the plugin into the `plugins` folder and restart the server. On Folia everything works except slow mode (Folia can't change the game speed).
 
 **Note:** an empty server stops ticking after a while (`pause-when-empty-seconds` in `server.properties`). While nobody is online, `/tps` can show 20 even at a lower setting.
 

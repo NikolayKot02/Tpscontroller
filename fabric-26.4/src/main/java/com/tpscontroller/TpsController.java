@@ -16,18 +16,27 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 
 public class TpsController implements ModInitializer {
     public static final String MOD_ID = "tpscontroller";
@@ -44,7 +53,7 @@ public class TpsController implements ModInitializer {
     private static final Path CONFIG = DIR.resolve("config.properties");
     private static final Path OLD_CONFIG = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID + ".properties");
 
-    private static final String[] CONFIG_KEYS = {"language", "tps", "mode", "player-lag", "ping-mode", "jitter"};
+    private static final String[] CONFIG_KEYS = {"language", "tps", "mode", "player-lag", "ping-mode", "jitter", "update-check"};
 
     private static final Lang LANG = new Lang(DIR.resolve("lang"));
     private static final PingModes PING = new PingModes(DIR.resolve("ping-modes"), text -> LOGGER.warn("[TPS Controller] {}", text));
@@ -52,6 +61,11 @@ public class TpsController implements ModInitializer {
     private static volatile float targetTps = DEFAULT_TPS;
     private static volatile Mode mode = Mode.LAG;
     private static volatile boolean playerLag = true;
+    private static volatile boolean updateCheck = true;
+    private static UpdateChecker updates;
+    private static ScheduledExecutorService updateTimer;
+    private static volatile String announcedVersion;
+    private static final long UPDATE_PERIOD_HOURS = 12;
     private static volatile int jitter = DEFAULT_JITTER;
     private static volatile float currentTps = DEFAULT_TPS;
     private static long lastJitterNanos;
@@ -77,13 +91,17 @@ public class TpsController implements ModInitializer {
         });
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            notifyUpdate(handler.player);
             if (!PlayerLag.install(handler, TpsController::playerDelayMillis)) {
                 LOGGER.warn("[TPS Controller] Could not find the network connection of a player, player lag is off for them");
             }
         });
 
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> stopUpdateChecks());
+
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             apply(server);
+            startUpdateChecks(server);
             if (targetTps != DEFAULT_TPS) {
                 LOGGER.info("[TPS Controller] {}", plain(message("log.restored", format(targetTps), modeName())));
             }
@@ -98,6 +116,7 @@ public class TpsController implements ModInitializer {
     public static final String PERM_LANG = "tpscontroller.command.lang";
     public static final String PERM_PING = "tpscontroller.command.ping";
     public static final String PERM_RELOAD = "tpscontroller.command.reload";
+    public static final String PERM_UPDATE = "tpscontroller.update";
     private static final PermissionLevel ADMIN_LEVEL = PermissionLevel.GAMEMASTERS;
 
     private static Identifier id(String node) {
@@ -231,11 +250,61 @@ public class TpsController implements ModInitializer {
         PING.init();
         loadConfig();
         apply(ctx.getSource().getServer());
+        startUpdateChecks(ctx.getSource().getServer());
         reply(ctx, message("reload.done", format(targetTps), modeName(), languageName()), true);
         return 1;
     }
 
-    public static Component message(String key, Object... args) {
+    private static synchronized void startUpdateChecks(MinecraftServer server) {
+        stopUpdateChecks();
+        if (!updateCheck || !server.isDedicatedServer()) {
+            return;
+        }
+        if (updates == null) {
+            String version = FabricLoader.getInstance().getModContainer(MOD_ID)
+                    .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("0");
+            String game = FabricLoader.getInstance().getModContainer("minecraft")
+                    .map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("");
+            updates = new UpdateChecker(List.of("fabric"), game, version, text -> LOGGER.warn("[TPS Controller] {}", text));
+        }
+        updateTimer = Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, "TPS Controller update check");
+            thread.setDaemon(true);
+            return thread;
+        });
+        updateTimer.scheduleAtFixedRate(() -> updates.check().thenAccept(update -> {
+            if (update == null || update.version().equals(announcedVersion)) {
+                return;
+            }
+            announcedVersion = update.version();
+            LOGGER.info("[TPS Controller] {}", plain(message("update.log", update.version(), updates.currentVersion(), update.url())));
+            server.execute(() -> {
+                for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                    notifyUpdate(player);
+                }
+            });
+        }), 5, UPDATE_PERIOD_HOURS * 3600, TimeUnit.SECONDS);
+    }
+
+    private static synchronized void stopUpdateChecks() {
+        if (updateTimer != null) {
+            updateTimer.shutdownNow();
+            updateTimer = null;
+        }
+    }
+
+    private static void notifyUpdate(ServerPlayer player) {
+        UpdateChecker.Update update = updates == null || !updateCheck ? null : updates.latest();
+        if (update == null || !player.checkPermission(id(PERM_UPDATE), ADMIN_LEVEL)) {
+            return;
+        }
+        player.sendSystemMessage(message("update.available", update.version(), updates.currentVersion()));
+        player.sendSystemMessage(message("update.download").withStyle(style -> style
+                .withClickEvent(new ClickEvent.OpenUrl(URI.create(update.url())))
+                .withHoverEvent(new HoverEvent.ShowText(Component.literal(update.url())))));
+    }
+
+    public static MutableComponent message(String key, Object... args) {
         String fullKey = "tpscontroller." + key;
         if (LANG.isAuto()) {
             return Component.translatableWithFallback(fullKey, LANG.pattern(fullKey), args);
@@ -355,6 +424,7 @@ public class TpsController implements ModInitializer {
         }
         mode = Mode.parse(props.getProperty("mode"));
         playerLag = !"false".equalsIgnoreCase(props.getProperty("player-lag", "true").trim());
+        updateCheck = !"false".equalsIgnoreCase(props.getProperty("update-check", "true").trim());
         String pingMode = props.getProperty("ping-mode", PingModes.DEFAULT);
         if (!PING.load(pingMode)) {
             LOGGER.warn("[TPS Controller] Unknown ping mode '{}', using {}", pingMode, PingModes.DEFAULT);
@@ -419,7 +489,14 @@ public class TpsController implements ModInitializer {
                 # 10 means 10 TPS jumps between 9 and 11, 5 TPS between 4.5 and 5.5 (never above 20 or below 1).
                 # 0 turns it off. At 20 TPS the server always runs at a steady 20. From 0 to %s.
                 jitter=%s
-                """.formatted(LANG.setting(), format(MIN_TPS), format(MAX_TPS), format(targetTps), mode.id, playerLag, PING.current(), MAX_JITTER, jitter);
+
+                # Update check: once every 12 hours ask Modrinth whether a newer version is out.
+                # If so, it is written to the server log, and admins (operators or the permission
+                # tpscontroller.update) get a message with a download link when they join.
+                #   true  - check for updates
+                #   false - never check
+                update-check=%s
+                """.formatted(LANG.setting(), format(MIN_TPS), format(MAX_TPS), format(targetTps), mode.id, playerLag, PING.current(), MAX_JITTER, jitter, updateCheck);
         try {
             Files.createDirectories(DIR);
             Files.writeString(CONFIG, text, StandardCharsets.UTF_8);
