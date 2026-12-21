@@ -444,10 +444,6 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         float saved = (float) getConfig().getDouble("tps", DEFAULT_TPS);
         targetTps = Float.isNaN(saved) ? DEFAULT_TPS : Math.max(MIN_TPS, Math.min(MAX_TPS, saved));
         mode = Mode.parse(getConfig().getString("mode"));
-        if (mode == Mode.SLOW && !slowSupported()) {
-            getLogger().warning(plain("log-slow-unsupported", "server", platform.serverName()));
-            mode = Mode.LAG;
-        }
         playerLag = getConfig().getBoolean("player-lag", true);
         updateCheck = getConfig().getBoolean("update-check", true);
         String pingMode = getConfig().getString("ping-mode", PingModes.DEFAULT);
@@ -460,6 +456,10 @@ public final class TpsControllerPlugin extends JavaPlugin implements TabExecutor
         if (!loadLanguage(code)) {
             getLogger().warning("Unknown language '" + code + "', using English");
             loadLanguage(DEFAULT_LANGUAGE);
+        }
+        if (mode == Mode.SLOW && !slowSupported()) {
+            getLogger().warning(plain("log-slow-unsupported", "server", platform.serverName()));
+            mode = Mode.LAG;
         }
     }
 
