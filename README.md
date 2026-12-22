@@ -1,5 +1,7 @@
 # TPS Controller
 
+[![Available for Fabric](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/supported/fabric_vector.svg)](https://modrinth.com/plugin/tps-controller/versions?l=fabric) [![Available for Paper](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/supported/paper_vector.svg)](https://modrinth.com/plugin/tps-controller/versions?l=paper) [![Available for Purpur](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/supported/purpur_vector.svg)](https://modrinth.com/plugin/tps-controller/versions?l=purpur) [![Available for Spigot](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/supported/spigot_vector.svg)](https://modrinth.com/plugin/tps-controller/versions?l=spigot) [![Available for Bukkit](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/cozy/supported/bukkit_vector.svg)](https://modrinth.com/plugin/tps-controller/versions?l=bukkit) [![Available on Github](https://cdn.jsdelivr.net/npm/@intergrav/devins-badges@3/assets/compact/available/github_vector.svg)](https://github.com/NikolayKot02/Tpscontroller)
+
 A Minecraft server mod/plugin: set the TPS (ticks per second) with a command and the server runs at that speed.
 
 ## Downloads
